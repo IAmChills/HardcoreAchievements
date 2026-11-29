@@ -51,6 +51,7 @@ if addon then
         requireProfessionSkillID = profession.skillID,
         requiredProfessionRank = threshold,
         professionLabel = label,
+        class = profession.class,
         hiddenUntilComplete = true,
         customIsCompleted = MakeCompletionFunc(profession.skillID, threshold),
         isProfession = true,

@@ -172,7 +172,22 @@ local function NormalizeFactionKey(faction)
     return faction
 end
 
--- Precomputed, allocation-free form of a def's faction/class/race gates.
+local function BuildProfessionSkillSet(professionSkillIds)
+    local set = {}
+    if type(professionSkillIds) ~= "string" or professionSkillIds == "" then
+        return set, false
+    end
+    local ids = { strsplit(COMPLETED_IDS_SEP, professionSkillIds) }
+    for i = 1, #ids do
+        local id = tonumber(ids[i])
+        if id then
+            set[id] = true
+        end
+    end
+    return set, true
+end
+
+-- Precomputed, allocation-free form of a def's faction/class/race/profession gates.
 -- impossible marks defs no row can ever satisfy (e.g. a non-string race requirement).
 local UNRESTRICTED_REQ = { unrestricted = true }
 
@@ -229,7 +244,12 @@ local function GetDefRequirements(def)
         end
     end
 
-    req.unrestricted = not (req.impossible or req.factionKey or req.classTokens or req.raceWant)
+    local skillID = tonumber(def.requireProfessionSkillID)
+    if skillID then
+        req.professionSkillID = skillID
+    end
+
+    req.unrestricted = not (req.impossible or req.factionKey or req.classTokens or req.raceWant or req.professionSkillID)
 
     defReqCache[def] = req
     return req
@@ -256,6 +276,23 @@ local function ReporterMatches(entry, req)
     return true
 end
 
+-- Profession eligibility: currently has the skill, or already earned the achievement
+-- (keeps swapped-profession earners in the denominator). Older peers without skill
+-- payloads stay class-only when class-gated; otherwise only completed counts.
+local function ReporterProfessionEligible(entry, req, idKey)
+    local skillID = req.professionSkillID
+    if not skillID then
+        return true
+    end
+    if entry.skillsKnown then
+        return (entry.skills and entry.skills[skillID]) or (entry.set and entry.set[idKey]) or false
+    end
+    if req.classTokens then
+        return true
+    end
+    return (entry.set and entry.set[idKey]) or false
+end
+
 function Leaderboard.RebuildCompletionStatsCache()
     local byAchId = {}
     local reporters = {}
@@ -267,6 +304,7 @@ function Leaderboard.RebuildCompletionStatsCache()
             local classToken = row.class
             local raceId = tonumber(row.raceId)
             local raceFile = raceId and RACE_ID_TO_FILE[raceId]
+            local skills, skillsKnown = BuildProfessionSkillSet(row.professionSkillIds)
             reporters[#reporters + 1] = {
                 set = BuildCompletedSet(row.completedIds),
                 factionKey = NormalizeFactionKey(row.faction),
@@ -274,6 +312,8 @@ function Leaderboard.RebuildCompletionStatsCache()
                 classToken = type(classToken) == "string" and classToken:upper() or nil,
                 raceFromId = raceFile and NormalizeRaceToken(raceFile) or nil,
                 raceFromName = NormalizeRaceToken(row.race),
+                skills = skills,
+                skillsKnown = skillsKnown,
             }
         end
     end
@@ -296,7 +336,7 @@ function Leaderboard.RebuildCompletionStatsCache()
         else
             for i = 1, reporterCount do
                 local entry = reporters[i]
-                if ReporterMatches(entry, req) then
+                if ReporterMatches(entry, req) and ReporterProfessionEligible(entry, req, idKey) then
                     total = total + 1
                     if entry.set[idKey] then
                         have = have + 1
@@ -372,6 +412,25 @@ function Leaderboard.BuildLocalCompletedIds()
     end
     table_sort(ids)
     return ids
+end
+
+-- Packed list of profession skill IDs the local player currently knows.
+function Leaderboard.BuildLocalProfessionSkillIds()
+    local ids = {}
+    local list = addon and addon.ProfessionList
+    local hasSkillFn = addon and addon.Profession and addon.Profession.PlayerHasSkill
+    if type(list) ~= "table" or type(hasSkillFn) ~= "function" then
+        return ""
+    end
+    for i = 1, #list do
+        local entry = list[i]
+        local skillID = entry and tonumber(entry.skillID)
+        if skillID and hasSkillFn(skillID) then
+            ids[#ids + 1] = tostring(skillID)
+        end
+    end
+    table_sort(ids)
+    return table.concat(ids, COMPLETED_IDS_SEP)
 end
 
 function Leaderboard.PackCompletedIds(ids)

@@ -49,7 +49,8 @@ local PRESENCE_TABLE_NAME = "presence"
 local PERSIST_DEBOUNCE_SECONDS = 90
 -- LibP2PDB schema length is strict: bump DB version when player fields change.
 -- v3: completedIds is a packed string (still accepts legacy tables from v2 peers).
-local DB_VERSION = 3
+-- v4: professionSkillIds packed string (known trade skills for completion eligibility).
+local DB_VERSION = 4
 
 -- v1 schema (pre-completedIds). Used only to import older persisted/network state.
 local PLAYER_SCHEMA_V1 = {
@@ -93,6 +94,8 @@ local PLAYER_SCHEMA_V2 = {
     version = "string",
     updatedAt = "number",
     completedIds = { "table", "string", "nil" },
+    -- Known profession skill IDs (packed). nil/"" from older peers = unknown skills.
+    professionSkillIds = { "string", "nil" },
 }
 
 local PRESENCE_SCHEMA = {
@@ -148,6 +151,9 @@ local function OnMigrateRow(target, source)
             data.completedIds = Leaderboard.PackCompletedIds(data.completedIds)
         elseif type(data.completedIds) ~= "table" and type(data.completedIds) ~= "string" then
             data.completedIds = ""
+        end
+        if type(data.professionSkillIds) ~= "string" then
+            data.professionSkillIds = ""
         end
         return source.key, data
     end
@@ -207,7 +213,9 @@ local function MakeOnIsExpired(otherTableName)
     end
 end
 
---- Guild name for sync: GetGuildInfo is often nil during logout / zoning; keep last known + stored row.
+--- Guild name for sync.
+--- GetGuildInfo is often nil during logout / zoning while still guilded — keep last known then.
+--- After leave, GetGuildInfo is also nil; do not restore the stored row in that case.
 local function GuildForPublish(reason)
     local key = GetCharacterKey()
     if not key then
@@ -221,11 +229,15 @@ local function GuildForPublish(reason)
         root.guildLastKnown[key] = liveRaw
         return liveRaw
     end
-    if liveRaw == "" then
+
+    -- Guildless (leave / never joined): GetGuildInfo is "" or nil with IsInGuild() false.
+    local inGuild = IsInGuild and IsInGuild() and true or false
+    if liveRaw == "" or not inGuild then
         root.guildLastKnown[key] = nil
         return ""
     end
 
+    -- Still in a guild but name temporarily unavailable (zoning / logout).
     if reason == "PLAYER_LOGOUT" then
         local prev = root.rows and root.rows[key]
         if prev and type(prev.guild) == "string" and prev.guild ~= "" then
@@ -268,6 +280,9 @@ local function FieldEqual(key, a, b)
             return Leaderboard.CompletedIdsEqual(a, b)
         end
         return false
+    end
+    if key == "professionSkillIds" then
+        return tostring(a or "") == tostring(b or "")
     end
     return false
 end
@@ -684,6 +699,13 @@ function Sync:BuildLocalRow(options)
         completedIds = {}
     end
 
+    local professionSkillIds = ""
+    if allowHeavyStats and Leaderboard.BuildLocalProfessionSkillIds then
+        professionSkillIds = Leaderboard.BuildLocalProfessionSkillIds() or ""
+    elseif type(current) == "table" and type(current.professionSkillIds) == "string" then
+        professionSkillIds = current.professionSkillIds
+    end
+
     local label = ""
     if addon.GetPlayerSelfFoundLabel then
         label = addon.GetPlayerSelfFoundLabel() or ""
@@ -723,6 +745,7 @@ function Sync:BuildLocalRow(options)
         version = GetAddOnVersionString(),
         updatedAt = Now(),
         completedIds = (Leaderboard.PackCompletedIds and Leaderboard.PackCompletedIds(completedIds)) or completedIds,
+        professionSkillIds = professionSkillIds,
     }
 end
 

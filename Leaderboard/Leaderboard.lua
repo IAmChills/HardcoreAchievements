@@ -552,6 +552,7 @@ function Leaderboard:Initialize()
     eventFrame:RegisterEvent("PLAYER_UNGHOST")
     eventFrame:RegisterEvent("PLAYER_LOGOUT")
     eventFrame:RegisterEvent("PLAYER_GUILD_UPDATE")
+    eventFrame:RegisterEvent("SKILL_LINES_CHANGED")
     eventFrame:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_ENTERING_WORLD" then
             if initialLoginSyncDone then
@@ -584,7 +585,11 @@ function Leaderboard:Initialize()
             if Leaderboard.Sync and Leaderboard.Sync.ClearGuildLastKnown then
                 Leaderboard.Sync:ClearGuildLastKnown()
             end
-            QueueLocalPublish("PLAYER_GUILD_UPDATE", IsLeaderboardVisible())
+            -- Immediate: leave must clear guild="", join must pick up the new name promptly.
+            QueueLocalPublish("PLAYER_GUILD_UPDATE", true)
+        elseif event == "SKILL_LINES_CHANGED" then
+            -- Debounced: keep professionSkillIds current after learn/unlearn/swap.
+            QueueLocalPublish("SKILL_LINES_CHANGED", false)
         else
             QueueLocalPublish(event, IsLeaderboardVisible())
         end

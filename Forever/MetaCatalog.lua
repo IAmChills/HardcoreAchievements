@@ -51,7 +51,7 @@ local QUEST_HORDE_ORDERED = {
 local function GetClassicDungeonMasterAchievements()
     local playerFaction = GetPlayerFaction()
     local requiredAchievements = {
-        "VC", "WC", "SFK", "BFD", "ESW", "COD", "RFK", "GNOM", "TDC", "SM", "RFD", "KS", "ULD", 
+        "VC", "WC", "SFK", "BFD", "ESW", "COD", "RFK", "GNOM", "TDC", "SM", "RFD", "KDS", "ULD", 
         "ZF", "MARA", "AP", "ST", "BMH", "BRD", "LBRS", "SHT", "UBRS", "STRAT", "DM", "SCHOLO"
     }
     

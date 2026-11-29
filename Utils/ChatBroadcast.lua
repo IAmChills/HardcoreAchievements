@@ -320,9 +320,6 @@ local function InstallHardwareHooks()
     end
     hooksInstalled = true
 
-    -- Preserve the verified working set (binding tokens from Blizzard secure actions).
-    HookToggle("ToggleAllBags", "OPENALLBAGS")
-    HookToggle("ToggleBackpack", "TOGGLEBACKPACK")
     HookToggle("ToggleCharacter", "TOGGLECHARACTER")
     HookToggle("ToggleQuestLog", "TOGGLEQUESTLOG")
     HookToggle("ToggleSpellBook", "TOGGLESPELLBOOK")

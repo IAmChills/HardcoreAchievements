@@ -505,11 +505,11 @@ local Achievements = {
 }, {
     achId = "GetMeOutOfHere",
     title = "Outta Here!",
-    level = 41,
+    level = 39,
     tooltip = "Complete " .. ClassColor .. "Get Me Out of Here!|r before level 42",
     icon = 2011135,
     points = 10,
-    allowSoloDouble = true,
+    allowSoloDouble = false,
     requiredQuestId = 6132,
     targetNpcId = nil,
     zone = "Desolace"

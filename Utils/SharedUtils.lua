@@ -308,6 +308,11 @@ local function RegisterAchievementDef(def, overrides)
         isReputation = def.isReputation or false,
         isGuildFirst = def.isGuildFirst or false,
         factionId = def.factionId,
+        -- Profession fields (completion-stats eligibility + UI)
+        isProfession = def.isProfession or false,
+        requireProfessionSkillID = def.requireProfessionSkillID,
+        requiredProfessionRank = def.requiredProfessionRank,
+        professionLabel = def.professionLabel,
         -- Type flags
         isQuest = def.isQuest or false,
         isRaid = def.isRaid or false,
