@@ -1627,9 +1627,7 @@ local function registerDungeonAchievement(def)
     local progress = addon and addon.GetProgress and addon.GetProgress(achId)
     if progress and progress.completed then
       state.completed = true
-      if addon.EventLogAdd then
-        addon.EventLogAdd("Dungeon achievement completed: " .. title)
-      end
+      -- Completion event log is written once in MarkRowCompleted (with points).
       return true
     end
     
@@ -1639,9 +1637,7 @@ local function registerDungeonAchievement(def)
       -- if CountsSatisfied() is true, all bosses were killed while eligible
       state.completed = true
       addon.SetProgress(achId, "completed", true)
-      if addon.EventLogAdd then
-        addon.EventLogAdd("Dungeon achievement completed: " .. title)
-      end
+      -- Completion event log is written once in MarkRowCompleted (with points).
       return true
     end
 

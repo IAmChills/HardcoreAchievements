@@ -2405,6 +2405,7 @@ function DASHBOARD:BuildClassicGrid(srcRows)
   -- Sort by level (ascending) to match list view and character frame ordering.
   -- Profession tab only: keep incomplete rows first, completed at the bottom.
   local isProfessionTab = DashboardFrame and DashboardFrame.SelectedTabKey == "profession"
+  local isExplorationTab = DashboardFrame and DashboardFrame.SelectedTabKey == "exploration"
   table_sort(visibleForGrid, function(a, b)
     if isProfessionTab then
       local aCompleted = not not a.completed
@@ -2417,6 +2418,14 @@ function DASHBOARD:BuildClassicGrid(srcRows)
     local bFailed = IsRowOutleveled and type(IsRowOutleveled) == "function" and IsRowOutleveled(b)
     if aFailed ~= bFailed then
       return not aFailed
+    end
+    -- Exploration tab only: pin continent metas above per-zone Explore rows.
+    if isExplorationTab then
+      local aContinent = a._def and a._def.isContinentExploration
+      local bContinent = b._def and b._def.isContinentExploration
+      if (not not aContinent) ~= (not not bContinent) then
+        return aContinent and true or false
+      end
     end
     local la = (a.maxLevel ~= nil) and a.maxLevel or 9999
     local lb = (b.maxLevel ~= nil) and b.maxLevel or 9999
@@ -3440,6 +3449,7 @@ function DASHBOARD:BuildModernRows(srcRows)
   -- Sort rows (failed to bottom, maintaining level order).
   -- Profession tab only: incomplete first, completed at the bottom.
   local isProfessionTab = DashboardFrame and DashboardFrame.SelectedTabKey == "profession"
+  local isExplorationTab = DashboardFrame and DashboardFrame.SelectedTabKey == "exploration"
   local _, cdb = nil, nil
   if type(GetCharDB) == "function" then
     _, cdb = GetCharDB()
@@ -3470,6 +3480,15 @@ function DASHBOARD:BuildModernRows(srcRows)
       local bTimestamp = (bRec and bRec.completedAt) or 0
       if aTimestamp ~= bTimestamp then
         return aTimestamp > bTimestamp
+      end
+    end
+
+    -- Exploration tab only: pin continent metas above per-zone Explore rows.
+    if isExplorationTab then
+      local aContinent = a._def and a._def.isContinentExploration
+      local bContinent = b._def and b._def.isContinentExploration
+      if (not not aContinent) ~= (not not bContinent) then
+        return aContinent and true or false
       end
     end
 

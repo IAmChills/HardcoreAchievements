@@ -228,6 +228,12 @@ local OutlandContinentAchievement = {
   points = 25,
 }
 
+-- Continent metas first (collection of all zones), then per-zone explores.
+-- UI sorts also prefer isContinentExploration so they stay above A–Z zone titles.
+table_insert(ExplorationAchievements, CreateContinentExplorationAchievement("Kalimdor", KalimdorExplorationZones, KalimdorContinentAchievement))
+table_insert(ExplorationAchievements, CreateContinentExplorationAchievement("Eastern Kingdoms", EasternKingdomsExplorationZones, EasternKingdomsContinentAchievement))
+table_insert(ExplorationAchievements, CreateContinentExplorationAchievement("Outland", OutlandExplorationZones, OutlandContinentAchievement))
+
 local ZoneExplorationOrder = {}
 for _, zoneCfg in ipairs(KalimdorExplorationZones) do
   table_insert(ZoneExplorationOrder, zoneCfg)
@@ -242,10 +248,6 @@ end
 for _, zoneCfg in ipairs(ZoneExplorationOrder) do
   table_insert(ExplorationAchievements, CreateZoneExplorationAchievement(zoneCfg))
 end
-
-table_insert(ExplorationAchievements, CreateContinentExplorationAchievement("Kalimdor", KalimdorExplorationZones, KalimdorContinentAchievement))
-table_insert(ExplorationAchievements, CreateContinentExplorationAchievement("Eastern Kingdoms", EasternKingdomsExplorationZones, EasternKingdomsContinentAchievement))
-table_insert(ExplorationAchievements, CreateContinentExplorationAchievement("Outland", OutlandExplorationZones, OutlandContinentAchievement))
 
 -- Defer registration until PLAYER_LOGIN to prevent load timeouts
 -- Check faction eligibility (same pattern as Catalog.lua and SecretCatalog.lua)

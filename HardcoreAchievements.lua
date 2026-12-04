@@ -1344,6 +1344,7 @@ local function SortAchievementRows()
         end
         
         -- Fallback: stable sort by title/id for ties
+        -- (Continent pin is dashboard Exploration-tab only; character list stays level/title order.)
         local at = (a.Title and a.Title.GetText and a.Title:GetText()) or (a.id or "")
         local bt = (b.Title and b.Title.GetText and b.Title:GetText()) or (b.id or "")
         return tostring(at) < tostring(bt)

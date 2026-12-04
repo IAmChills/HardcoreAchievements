@@ -98,12 +98,6 @@ local ZoneMapIDs = {
     ["Westfall"] = 1436,
     ["Wetlands"] = 1437,
 
-    -- Forever
-    ["Zephra's Isle"] = 2521,
-    ["Mount Hyjal"] = 2482,
-    ["Riverglades"] = 2548,
-    ["Shen'Dralas"] = 2652,
-
     -- Outlands
     ["Blade's Edge Mountains"] = 1949,
     ["Hellfire Peninsula"] = 1944,
@@ -296,16 +290,6 @@ local LocationMap = {
     ["Moonglade"] = {
         ["Nighthaven"] = {x = 0.51, y = 0.54},
     },
-    ["Mount Hyjal"] = {
-        ["Tainted Foothills"] = {x = 0.00, y = 0.00},
-        ["Felblood Scar"] = {x = 0.00, y = 0.00},
-        ["Malorned's Retreat"] = {x = 0.00, y = 0.00},
-        ["Elderwild"] = {x = 0.00, y = 0.00},
-        ["Mourning's Rest"] = {x = 0.00, y = 0.00},
-        ["Cradle of Tranquility"] = {x = 0.00, y = 0.00},
-        ["Dae'gun"] = {x = 0.00, y = 0.00},
-        ["Summit of Eternity"] = {x = 0.00, y = 0.00},
-    },
     ["Mulgore"] = {
         ["Red Cloud Mesa"] = {x = 0.49, y = 0.79},
         ["Bloodhoof Village"] = {x = 0.51, y = 0.62},
@@ -323,15 +307,6 @@ local LocationMap = {
     },
     ["Orgrimmar"] = {
         ["Orgrimmar"] = {x = 0.50, y = 0.50},
-    },
-    ["Shen'Dralas"] = {
-        ["Valley of Bones"] = {x = 0.00, y = 0.00},
-        ["Evenshade's Overlook"] = {x = 0.00, y = 0.00},
-        ["Bristleback Retreat"] = {x = 0.00, y = 0.00},
-        ["Magram Front"] = {x = 0.00, y = 0.00},
-        ["Outcast Hideaway"] = {x = 0.00, y = 0.00},
-        ["Shen'dralas"] = {x = 0.00, y = 0.00},
-        ["Forlorn Gardens"] = {x = 0.00, y = 0.00},
     },
     ["Silithus"] = {
         ["Southwind Village"] = {x = 0.63, y = 0.48},
@@ -699,15 +674,6 @@ local LocationMap = {
         ["Lake Everstill"] = {x = 0.44, y = 0.58},
         ["Lakeridge Highway"] = {x = 0.34, y = 0.76},
         ["Three Corners"] = {x = 0.16, y = 0.72},
-    },
-    ["Riverglades"] = {
-        ["Twilight's Shroud"] = {x = 0.00, y = 0.00},
-        ["Sunnyglade"] = {x = 0.00, y = 0.00},
-        ["Wheeler's Grange"] = {x = 0.00, y = 0.00},
-        ["Farholde Keep"] = {x = 0.00, y = 0.00},
-        ["Rog'mar"] = {x = 0.00, y = 0.00},
-        ["Bolder'ok"] = {x = 0.00, y = 0.00},
-        ["Powderfuse Port"] = {x = 0.00, y = 0.00},
     },
     ["Searing Gorge"] = {
         ["Firewatch Ridge"] = {x = 0.29, y = 0.34},

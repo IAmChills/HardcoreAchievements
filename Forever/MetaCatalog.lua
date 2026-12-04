@@ -19,27 +19,28 @@ end
 -- Achievement Lists
 ---------------------------------------
 
--- Quest Master - requires all quest-related achievements
--- Pre-ordered lists (sorted by level, lowest to highest)
+-- The Diplomat - requires all quest-related achievements (excludes class-gated).
+-- Pre-ordered by Catalog level, lowest to highest. Shared quests appear on both lists.
 local QUEST_ALLIANCE_ORDERED = {
   "Rageclaw", "Vagash", "Hogger", "Grawmug", "AbsentMindedProspector",
-  "Fangore", "Foulborne", "GalensEscape", "Nekrosh", "Morbent", "Eliza",
-  "MorLadim", "ForsakenCourier", "StinkysEscapeA", "GetMeOutOfHere",
-  "ThogrunAlliance", "Kurzen", "KingBangalash", "LordShalzaru", "OOX",
-  "Mokk", "MalletZF", "Mukla", "KimJaelIndeed", "StonesThatBindUs",
-  "ShadowLordFeldan", "MatterOfTime", "SummoningThePrincess", "GorishiHiveQueen",
-  "OverseerMaltorius", "DragonkinMenace", "MercutioFilthgorger",
+  "Fangore", "Foulborne", "Nekrosh", "Morbent", "Eliza",
+  "MorLadim", "ForsakenCourier", "Fuzzle", "GalensEscape", "GetMeOutOfHere", "OmbassaAlliance",
+  "ThogrunAlliance", "Kurzen", "Dunston", "KingBangalash", "LordShalzaru",
+  "OttoFalcon", "Mokk", "MalletZF", "Mukla", "OOX",
+  "KimJaelIndeed", "DragonkinMenace", "Hakkar", "StonesThatBindUs", "MatterOfTime",
+  "ShadowLordFeldan", "SummoningThePrincess", "GorishiHiveQueen", "OverseerMaltorius", "MercutioFilthgorger",
   "HighChiefWinterfall", "Deathclasp"
 }
 
 local QUEST_HORDE_ORDERED = {
-  "Dargol", "Arrachea", "Gazzuz", "Fizzle", "Goggeroc", "Kromzar", "Ataeric",
-  "TheHunt", "Gizmo", "Grenka", "Ironhill", "StinkysEscapeH", "GalensEscape",
-  "GetMeOutOfHere", "ThogrunHorde", "NothingButTruth", "KingBangalash",
-  "Mugthol", "OOX", "Mokk", "Hatetalon", "MalletZF", "Mukla", "Kromgrul",
-  "KimJaelIndeed", "StonesThatBindUs", "ShadowLordFeldan", "MatterOfTime",
-  "SummoningThePrincess", "GorishiHiveQueen", "OverseerMaltorius",
-  "MercutioFilthgorger", "HighChiefWinterfall", "Deathclasp"
+  "Dargol", "Arrachea", "Gazzuz", "Fizzle", "Goggeroc",
+  "Kromzar", "Ataeric", "TheHunt", "Gizmo", "Grenka",
+  "Ironhill", "Fuzzle", "GalensEscape", "GetMeOutOfHere", "Jomjom", "ThogrunHorde",
+  "OmbassaHorde", "KingBangalash", "Mugthol", "BloodmasterRing", "Mokk",
+  "Hatetalon", "MalletZF", "Mukla", "OOX", "KimJaelIndeed",
+  "Kromgrul", "Hakkar", "StonesThatBindUs", "MatterOfTime", "ShadowLordFeldan",
+  "SummoningThePrincess", "GorishiHiveQueen", "OverseerMaltorius", "MercutioFilthgorger", "HighChiefWinterfall",
+  "Deathclasp"
 }
 
 ---------------------------------------
@@ -47,7 +48,7 @@ local QUEST_HORDE_ORDERED = {
 ---------------------------------------
 
 -- Classic Dungeon Master - requires all dungeon achievements (any variation counts)
--- RFC is Horde-only, STOCK is Alliance-only
+-- RFC and ROL are Horde-only, STOCK and HOT are Alliance-only
 local function GetClassicDungeonMasterAchievements()
     local playerFaction = GetPlayerFaction()
     local requiredAchievements = {

@@ -123,8 +123,8 @@ local Achievements = {
 }, {
     achId = "Eliza",
     title = "The Alchemist's Wife",
-    level = 32,
-    tooltip = "Complete " .. ClassColor .. "Bride of the Embalmer|r before level 33",
+    level = 33,
+    tooltip = "Complete " .. ClassColor .. "Bride of the Embalmer|r before level 34",
     icon = 236399,
     points = 10,
     requiredQuestId = 253,
@@ -155,21 +155,21 @@ local Achievements = {
     faction = FACTION_ALLIANCE,
     zone = "Arathi Highlands"
 }, {
-    achId = "StinkysEscapeA",
-    title = "Stinky Situation",
-    level = 34,
-    tooltip = "Complete " .. ClassColor .. "Stinky’s Escape|r before level 35",
-    icon = 236758,
-    points = 10,
-    allowSoloDouble = false,
-    requiredQuestId = 1222,
-    targetNpcId = nil,
-    faction = FACTION_ALLIANCE,
-    zone = "Dustwallow Marsh"
-}, {
+--     achId = "StinkysEscapeA",
+--     title = "Stinky Situation",
+--     level = 33,
+--     tooltip = "Complete " .. ClassColor .. "Stinky’s Escape|r before level 34",
+--     icon = 236758,
+--     points = 10,
+--     allowSoloDouble = false,
+--     requiredQuestId = 1222,
+--     targetNpcId = nil,
+--     faction = FACTION_ALLIANCE,
+--     zone = "Dustwallow Marsh"
+-- }, {
     achId = "ThogrunAlliance",
     title = "Tremors Beneath",
-    level = 40,
+    level = 39,
     tooltip = "Complete " .. ClassColor .. "Tremors of the Earth Pt. 1|r before level 41",
     icon = 254093,
     points = 10,
@@ -178,16 +178,40 @@ local Achievements = {
     faction = FACTION_ALLIANCE,
     zone = "Badlands"
 }, {
+    achId = "OmbassaAlliance",
+    title = "Ombass-tict",
+    level = 39,
+    tooltip = "Complete " .. ClassColor .. "King of the Wild Plains|r before level 40",
+    icon = 3849784,
+    points = 10,
+    allowSoloDouble = true,
+    requiredQuestId = 95986,
+    targetNpcId = 263315,
+    faction = FACTION_ALLIANCE,
+    zone = "Riverglades"
+}, {
     achId = "Kurzen",
     title = "Kurzen's Fall",
-    level = 41,
-    tooltip = "Complete " .. ClassColor .. "Colonel Kurzen|r before level 42",
+    level = 40,
+    tooltip = "Complete " .. ClassColor .. "Colonel Kurzen|r before level 41",
     icon = 1505950,
     points = 10,
     requiredQuestId = 202,
     targetNpcId = 813,
     faction = FACTION_ALLIANCE,
     zone = "Stanglethorn Vale"
+}, {
+    achId = "Dunston",
+    title = "Chew Bubblegum And Kick Ass", -- or "Watchu Talkin' Bout, Willis?"
+    level = 41,
+    tooltip = "Complete " .. ClassColor .. "Dunston Checks Out|r before level 42. And forget about the bubblegum",
+    icon = 7349175,
+    points = 10,
+    allowSoloDouble = false,
+    requiredQuestId = 94927,
+    targetNpcId = nil,
+    faction = FACTION_ALLIANCE,
+    zone = "Riverglades"
 }, {
     achId = "LordShalzaru",
     title = "Lord of the Depths",
@@ -356,17 +380,29 @@ local Achievements = {
     faction = FACTION_HORDE,
     zone = "Hillsbrad Foothills"
 }, {
-    achId = "StinkysEscapeH",
-    title = "Stinky Situation",
-    level = 34,
-    tooltip = "Complete " .. ClassColor .. "Stinky’s Escape|r before level 35",
-    icon = 236758,
+    -- achId = "StinkysEscapeH",
+    -- title = "Stinky Situation",
+    -- level = 33,
+    -- tooltip = "Complete " .. ClassColor .. "Stinky’s Escape|r before level 34",
+    -- icon = 236758,
+    -- points = 10,
+    -- allowSoloDouble = true,
+    -- requiredQuestId = 1270,
+    -- targetNpcId = nil,
+    -- faction = FACTION_HORDE,
+    -- zone = "Dustwallow Marsh"
+-- }, {
+    achId = "Jomjom",
+    title = "No More Stinky Cave",
+    level = 40,
+    tooltip = "Complete " .. ClassColor .. "Jom-jom's Escape|r before level 41",
+    icon = 6236289,
     points = 10,
-    allowSoloDouble = true,
-    requiredQuestId = 1270,
+    allowSoloDouble = false,
+    requiredQuestId = 94556,
     targetNpcId = nil,
     faction = FACTION_HORDE,
-    zone = "Dustwallow Marsh"
+    zone = "Badlands"
 }, {
     achId = "ThogrunHorde",
     title = "Sign of the Earth",
@@ -379,27 +415,58 @@ local Achievements = {
     faction = FACTION_HORDE,
     zone = "Badlands"
 }, {
-    achId = "NothingButTruth",
-    title = "Truth Seeker",
+--     achId = "NothingButTruth",
+--     title = "Truth Seeker",
+--     level = 40,
+--     tooltip = "Complete " .. ClassColor .. "Nothing but the Truth Pt. 4|r before level 41",
+--     icon = 132800,
+--     points = 10,
+--     requiredQuestId = 1383,
+--     targetNpcId = nil,
+--     faction = FACTION_HORDE,
+--     zone = "Duskwood"
+-- }, {
+    achId = "OmbassaHorde",
+    title = "Ombass-tict",
     level = 40,
-    tooltip = "Complete " .. ClassColor .. "Nothing but the Truth Pt. 4|r before level 41",
-    icon = 132800,
+    tooltip = "Complete " .. ClassColor .. "King of the Wild Plains|r before level 41",
+    icon = 3849784,
     points = 10,
-    requiredQuestId = 1383,
-    targetNpcId = nil,
+    allowSoloDouble = true,
+    requiredQuestId = 96105,
+    targetNpcId = 263315,
     faction = FACTION_HORDE,
-    zone = "Duskwood"
+    zone = "Riverglades"
 }, {
     achId = "Mugthol",
     title = "Crowned",
-    level = 43,
-    tooltip = "Complete " .. ClassColor .. "The Crown of Will Pt. 4|r before level 44",
+    level = 42,
+    tooltip = "Complete " .. ClassColor .. "The Crown of Will Pt. 4|r before level 43",
     icon = 132768,
     points = 10,
     requiredQuestId = 520,
     targetNpcId = 2257,
     faction = FACTION_HORDE,
     zone = "Hillsbrad Foothills"
+}, {
+    achId = "BloodmasterRing",
+    title = string_format("%s the Bloodmaster", addon.GetPlayerShowcaseName()),
+    level = 43,
+    tooltip = "Complete " .. ClassColor .. "Bloodmaster's Ring Pt. 11|r before level 44",
+    icon = 132334,
+    points = 10,
+    -- Title is player-specific (includes the completing player's name). Opt-in so chat links
+    -- and tooltips can show the sender/completer name for all viewers.
+    linkUsesSenderTitle = true,
+    -- Tooltip title fallback when the visible link text isn't available in the hyperlink handler.
+    linkTitle = function(senderName)
+        return string_format("%s the Bloodmaster", addon.GetPlayerShowcaseName(senderName))
+    end,
+    allowSoloDouble = true,
+    requiredQuestId = 95063,
+    targetNpcId = 257059,
+    faction = FACTION_HORDE,
+    zone = "Riverglades"
 }, {
     achId = "Hatetalon",
     title = "Dark Heart of the Wild",
@@ -492,6 +559,17 @@ local Achievements = {
         WARRIOR = 61501,
     },
 }, {
+    achId = "Fuzzle",
+    title = "What the !@#$ Fuzzle?",
+    level = 37,
+    tooltip = "Complete " .. ClassColor .. "Biting the Hand Pt. 2|r before level 38",
+    icon = 4562569,
+    points = 10,
+    allowSoloDouble = true,
+    requiredQuestId = 94963,
+    targetNpcId = 259158,
+    zone = "Riverglades"
+}, {
     achId = "GalensEscape",
     title = "Galen's Freedom",
     level = 38,
@@ -523,18 +601,7 @@ local Achievements = {
     requiredQuestId = 208,
     targetNpcId = 731,
     zone = "Stranglethorn Vale"
-}, {
-    achId = "OOX",
-    title = "Oox I Did It Again",
-    level = 50,
-    tooltip = "Complete " .. ClassColor .. "An OOX of Your Own|r before level 51",
-    icon = 133883,
-    points = 10,
-    allowSoloDouble = true,
-    requiredQuestId = 3721,
-    targetNpcId = nil,
-    zone = "Stranglethorn Vale"
-},
+}, 
 -- {
 --     achId = "CuergosGold",
 --     title = "Cuergo’s Fortune",
@@ -586,6 +653,17 @@ local Achievements = {
     targetNpcId = 1559,
     zone = "Stranglethorn Vale"
 }, {
+    achId = "OOX",
+    title = "Oox I Did It Again",
+    level = 50,
+    tooltip = "Complete " .. ClassColor .. "An OOX of Your Own|r before level 51",
+    icon = 133883,
+    points = 10,
+    allowSoloDouble = true,
+    requiredQuestId = 3721,
+    targetNpcId = nil,
+    zone = "Stranglethorn Vale"
+}, {
     achId = "KimJaelIndeed",
     title = "Booty Bay Genius",
     level = 51,
@@ -597,6 +675,16 @@ local Achievements = {
     targetNpcId = nil,
     zone = "Azshara"
 }, {
+    achId = "Hakkar",
+    title = "Spirits, Tablets, and Eggs, Oh My!",
+    level = 53,
+    tooltip = "Complete " .. ClassColor .. "The God Hakkar|r before level 54",
+    icon = 132209,
+    points = 10,
+    requiredQuestId = 3528,
+    targetNpcId = nil,
+    zone = "Tanaris"
+}, {
     achId = "StonesThatBindUs",
     title = "Stonebound Savior",
     level = 54,
@@ -607,16 +695,6 @@ local Achievements = {
     requiredQuestId = 2681,
     targetNpcId = nil,
     zone = "Blasted Lands"
-}, {
-    achId = "Hakkar",
-    title = "Spirits, Tablets, and Eggs, Oh My!",
-    level = 53,
-    tooltip = "Complete " .. ClassColor .. "The God Hakkar|r before level 54",
-    icon = 132209,
-    points = 10,
-    requiredQuestId = 3528,
-    targetNpcId = nil,
-    zone = "Tanaris"
 }, {
     achId = "ShadowLordFeldan",
     title = "Shadow’s End",

@@ -5,9 +5,13 @@ local addonName, addon = ...
 --
 -- SendChatMessage on custom channels requires a genuine hardware-event
 -- stack. Queue presence key updates from PublishPresence / BroadcastKey, then
--- flush from verified binding/UI toggles. Channel name comes from
--- CommChannel's rotating hca###### period (never hard-coded).
+-- flush from a real click (minimap / dashboard / leaderboard). Channel name
+-- comes from CommChannel's rotating hca###### period (never hard-coded).
 -- Opportunistic discovery only — LibP2PDB SyncDatabase owns convergence.
+--
+-- Forever: Blizzard panel binding stacks (bags, map, character, quest log, etc.)
+-- are NOT valid CHANNEL send contexts — they raise ADDON_ACTION_BLOCKED (not a
+-- Lua error, so pcall cannot catch them). Do not hook those toggles on Forever.
 -- =========================================================
 
 local LibStub = LibStub
@@ -320,8 +324,18 @@ local function InstallHardwareHooks()
     end
     hooksInstalled = true
 
+    -- Forever has blocked every panel Toggle* flush path tested so far (bags, map,
+    -- character, game menu). Do not probe the rest — flush via click handlers only.
+    if addon.IsForeverClient and addon.IsForeverClient() then
+        return
+    end
+
+    -- Classic / TBC: panel binding stacks still qualify as CHANNEL hardware events.
+    HookToggle("ToggleAllBags", "OPENALLBAGS")
+    HookToggle("ToggleBackpack", "TOGGLEBACKPACK")
     HookToggle("ToggleCharacter", "TOGGLECHARACTER")
     HookToggle("ToggleQuestLog", "TOGGLEQUESTLOG")
+    HookToggle("ToggleWorldMap", "TOGGLEWORLDMAP")
     HookToggle("ToggleSpellBook", "TOGGLESPELLBOOK")
     HookToggle("ToggleFriendsFrame", "TOGGLEFRIENDSTAB")
     HookToggle("ToggleGuildFrame", "TOGGLEGUILDTAB")

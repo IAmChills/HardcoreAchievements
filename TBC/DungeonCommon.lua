@@ -1653,9 +1653,7 @@ function DungeonCommon.registerDungeonAchievement(def)
     local progress = addon and addon.GetProgress and addon.GetProgress(achId)
     if progress and progress.completed then
       state.completed = true
-      if addon.EventLogAdd then
-        addon.EventLogAdd("Dungeon achievement completed: " .. title)
-      end
+      -- Completion event log is written once in MarkRowCompleted (with points).
       return true
     end
     
@@ -1665,9 +1663,7 @@ function DungeonCommon.registerDungeonAchievement(def)
       -- if CountsSatisfied() is true, all bosses were killed while eligible
       state.completed = true
       if addon and addon.SetProgress then addon.SetProgress(achId, "completed", true) end
-      if addon.EventLogAdd then
-        addon.EventLogAdd("Dungeon achievement completed: " .. title)
-      end
+      -- Completion event log is written once in MarkRowCompleted (with points).
       return true
     end
 
