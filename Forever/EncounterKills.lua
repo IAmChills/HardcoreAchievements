@@ -211,7 +211,7 @@ local ENCOUNTER_ID_TO_NPC = {
     [597] = 7271, -- Witch Doctor Zum'rah
     [598] = 7796, -- Nekrum Gutchewer
     [599] = 7275, -- Shadowpriest Sezz'ziz
-    [600] = 7267, -- Chief Ukorz Sandscalp
+    [600] = {7267, 7797}, -- Chief Ukorz Sandscalp + Ruuzlu
 
     -- Maraudon
     [422] = 13282, -- Noxxion

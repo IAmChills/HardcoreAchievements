@@ -189,7 +189,7 @@ local Secrets = {
     hiddenUntilComplete = true,
 }, {
     achId = "Secret008",
-    title = "Jump Master",
+    title = "Light As A Feather",
     level = nil,
     tooltip = "You have completed the secret achievement: " .. ClassColor .. "Jump 100,000 times|r",
     icon = "Interface\\AddOns\\HardcoreAchievements\\Images\\Icons\\INV_Icon_Feather01a.png", -- ??
