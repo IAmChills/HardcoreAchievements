@@ -13,10 +13,23 @@ local function MakeExplorationAchId(zoneName)
   return "Explore" .. sanitized
 end
 
+local function IsNativeAchievementEarnedByMe(nativeAchievementId)
+  if not nativeAchievementId or type(GetAchievementInfo) ~= "function" then
+    return false
+  end
+  -- completed (4) = any character on the account; wasEarnedByMe (13) = this character.
+  local _, _, _, completed, _, _, _, _, _, _, _, _, wasEarnedByMe = GetAchievementInfo(nativeAchievementId)
+  return completed == true and wasEarnedByMe == true
+end
+
 local function CreateZoneExplorationAchievement(cfg)
   local zoneName = cfg.zone
   local title = cfg.title
   local tooltip = cfg.tooltip or ("Explore all the areas of " .. ClassColor .. zoneName .. "|r")
+  local nativeId = cfg.nativeAchievementId
+  -- Some Forever zones (e.g. Moonglade) ship with fog already uncovered, so map discovery
+  -- false-positives. Prefer the native Legacy achievement for those.
+  local useNativeCompletion = cfg.useNativeCompletion == true and nativeId ~= nil
 
   return {
     achId = MakeExplorationAchId(zoneName),
@@ -25,10 +38,13 @@ local function CreateZoneExplorationAchievement(cfg)
     tooltip = tooltip,
     icon = cfg.icon,
     points = cfg.points,
-    explorationZone = zoneName,
-    -- Forever Legacy achievement ID (for native chat links on announce).
-    nativeAchievementId = cfg.nativeAchievementId,
-    customIsCompleted = function()
+    -- Skip fog checklist when native completion is the source of truth.
+    explorationZone = useNativeCompletion and nil or zoneName,
+    -- Forever Legacy achievement ID (for native chat links on announce / completion).
+    nativeAchievementId = nativeId,
+    customIsCompleted = useNativeCompletion and function()
+      return IsNativeAchievementEarnedByMe(nativeId)
+    end or function()
       return CheckZoneDiscovery(zoneName)
     end,
     staticPoints = true,
@@ -144,7 +160,8 @@ local KalimdorExplorationZones = {
   { zone = "Dustwallow Marsh", title = "Dustwallow Marsh", icon = 236758, points = 10, nativeAchievementId = 850 },
   { zone = "Felwood", title = "Felwood", icon = 236763, points = 10, nativeAchievementId = 853 },
   { zone = "Feralas", title = "Feralas", icon = 236764, points = 10, nativeAchievementId = 849 },
-  --{ zone = "Moonglade", title = "Moonglade", icon = 135758, points = 10, nativeAchievementId = 855 },
+  -- Fog is always uncovered on Forever; complete via native Explore Moonglade (855) instead.
+  { zone = "Moonglade", title = "Moonglade", icon = 135758, points = 10, nativeAchievementId = 855, useNativeCompletion = true },
   { zone = "Mount Hyjal", title = "Mount Hyjal", icon = 409547, points = 10, nativeAchievementId = 62356 },
   { zone = "Mulgore", title = "Mulgore", icon = 236809, points = 10, nativeAchievementId = 736 },
   --{ zone = "Orgrimmar", title = "Orgrimmar", icon = "Interface\\AddOns\\HardcoreAchievements\\Images\\Icons\\Achievement_Zone_XXX.png", points = 0 },
@@ -319,4 +336,16 @@ fellowshipFrame:SetScript("OnEvent", function(self, event)
         end
         self:UnregisterAllEvents()
     end
+end)
+
+-- Native-gated exploration (Moonglade / 855): map fog never updates, so re-check on earn.
+local nativeExplorationFrame = CreateFrame("Frame")
+nativeExplorationFrame:RegisterEvent("ACHIEVEMENT_EARNED")
+nativeExplorationFrame:SetScript("OnEvent", function(_, _, achievementID)
+  if tonumber(achievementID) ~= 855 then
+    return
+  end
+  if addon and type(addon.EvaluateCustomCompletions) == "function" then
+    addon.EvaluateCustomCompletions()
+  end
 end)
