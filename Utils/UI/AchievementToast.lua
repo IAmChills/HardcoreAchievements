@@ -30,7 +30,7 @@ local ACHIEVEMENT_SOUND_COOLDOWN = 0.35
 local lastAchievementSoundAt = 0
 
 local achToast = {
-    HOLD_SEC = 3,
+    HOLD_SEC = 4,
     FADE_SEC = 0.6,
     GAP_SEC = 0.25,
     QUEUE_LIMIT = 5,
@@ -101,7 +101,7 @@ local function GetOrCreateAchToastFrame()
     f:SetSize(320, 92) -- 92 for bronze, 100 for dark bronze
     -- Forever: one toast higher, clear of Blizzard's legacy achievement alerts.
     local isForever = addon.IsForeverClient and addon.IsForeverClient()
-    f:SetPoint("CENTER", 0, isForever and -400 or -400) -- previously -280
+    f:SetPoint("CENTER", 0, isForever and -425 or -425) -- previously -280
     f:Hide()
     f:SetFrameStrata("TOOLTIP")
 
