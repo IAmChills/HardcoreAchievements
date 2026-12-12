@@ -165,6 +165,7 @@ local KalimdorExplorationZones = {
   { zone = "Mount Hyjal", title = "Mount Hyjal", icon = 409547, points = 10, nativeAchievementId = 62356 },
   { zone = "Mulgore", title = "Mulgore", icon = 236809, points = 10, nativeAchievementId = 736 },
   --{ zone = "Orgrimmar", title = "Orgrimmar", icon = "Interface\\AddOns\\HardcoreAchievements\\Images\\Icons\\Achievement_Zone_XXX.png", points = 0 },
+  -- Mixed: most subzones use fog; a few use native criteria (see CheckMapDiscovery).
   { zone = "Shen'Dralas", title = "Shen'Dralas", icon = 135864, points = 10, nativeAchievementId = 63684 },
   { zone = "Silithus", title = "Silithus", icon = 236829, points = 10, nativeAchievementId = 856 },
   { zone = "Stonetalon Mountains", title = "Stonetalon Mountains", icon = 236831, points = 10, nativeAchievementId = 847 },
@@ -338,11 +339,24 @@ fellowshipFrame:SetScript("OnEvent", function(self, event)
     end
 end)
 
--- Native-gated exploration (Moonglade / 855): map fog never updates, so re-check on earn.
+-- Fully native-gated exploration (Moonglade): map discovery is unreliable, so re-check on earn.
+-- (Mulgore / Shen'Dralas hybrid criteria are handled in CheckMapDiscovery.)
+local nativeExplorationIds = {}
+for _, zoneCfg in ipairs(KalimdorExplorationZones) do
+  if zoneCfg.useNativeCompletion and zoneCfg.nativeAchievementId then
+    nativeExplorationIds[tonumber(zoneCfg.nativeAchievementId)] = true
+  end
+end
+for _, zoneCfg in ipairs(EasternKingdomsExplorationZones) do
+  if zoneCfg.useNativeCompletion and zoneCfg.nativeAchievementId then
+    nativeExplorationIds[tonumber(zoneCfg.nativeAchievementId)] = true
+  end
+end
+
 local nativeExplorationFrame = CreateFrame("Frame")
 nativeExplorationFrame:RegisterEvent("ACHIEVEMENT_EARNED")
 nativeExplorationFrame:SetScript("OnEvent", function(_, _, achievementID)
-  if tonumber(achievementID) ~= 855 then
+  if not nativeExplorationIds[tonumber(achievementID)] then
     return
   end
   if addon and type(addon.EvaluateCustomCompletions) == "function" then

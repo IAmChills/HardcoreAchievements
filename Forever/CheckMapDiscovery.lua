@@ -277,7 +277,7 @@ local LocationMap = {
     ["Feralas"] = {
         ["Ruins of Ravenwood"] = {x = 0.41, y = 0.13},
         ["The Twin Colossals"] = {x = 0.46, y = 0.27},
-        ["Oneiros"] = {x = 0.54, y = 0.16},
+        ["Oneiros"] = {x = 0.55, y = 0.15},
         ["Dream Bough"] = {x = 0.52, y = 0.10},
         ["The Forgotten Coast"] = {x = 0.48, y = 0.46},
         ["Sardor Isle"] = {x = 0.29, y = 0.49},
@@ -307,30 +307,33 @@ local LocationMap = {
     },
     ["Mulgore"] = {
         ["Red Cloud Mesa"] = {x = 0.49, y = 0.79},
-        ["Bloodhoof Village"] = {x = 0.51, y = 0.62},
-        ["The Rolling Plains"] = {x = 0.65, y = 0.68},
-        ["The Venture Co. Mine"] = {x = 0.61, y = 0.48},
-        ["Ravaged Caravan"] = {x = 0.53, y = 0.46},
+        ["Bloodhoof Village"] = {x = 0.46, y = 0.62},
+        ["The Rolling Plains"] = {x = 0.63, y = 0.66},
+        ["The Venture Co. Mine"] = {x = 0.58, y = 0.51},
+        ["Ravaged Caravan"] = {x = 0.52, y = 0.53},
         ["Palemane Rock"] = {x = 0.36, y = 0.64},
-        ["Bael'dun Digsite"] = {x = 0.37, y = 0.42},
-        ["Thunder Bluff"] = {x = 0.39, y = 0.26},
-        ["Wildmane Water Well"] = {x = 0.41, y = 0.13},
-        ["Windfury Ridge"] = {x = 0.51, y = 0.09},
-        ["The Golden Plains"] = {x = 0.52, y = 0.27},
-        ["Red Rocks"] = {x = 0.60, y = 0.21},
-        ["Thunderhorn Water Well"] = {x = 0.45, y = 0.46},
+        ["Bael'dun Digsite"] = {x = 0.35, y = 0.51},
+        -- Fog/name unreliable on Forever; use Explore Mulgore (736) criteria.
+        ["Thunder Bluff"] = {x = 0.41, y = 0.37, nativeAchievementId = 736, criteriaIndex = 4},
+        ["Wildmane Water Well"] = {x = 0.43, y = 0.25, nativeAchievementId = 736, criteriaIndex = 10},
+        ["Windfury Ridge"] = {x = 0.51, y = 0.19, nativeAchievementId = 736, criteriaIndex = 12},
+        ["The Golden Plains"] = {x = 0.50, y = 0.41},
+        ["Red Rocks"] = {x = 0.59, y = 0.30},
+        ["Thunderhorn Water Well"] = {x = 0.44, y = 0.50},
+        ["Winterhoof Water Well"] = {x = 0.51, y = 0.68},
+        ["Skywatcher Plateau"] = {x = 0.40, y = 0.20},
     },
     ["Orgrimmar"] = {
         ["Orgrimmar"] = {x = 0.50, y = 0.50},
     },
     ["Shen'Dralas"] = {
-        ["Valley of Bones"] = {x = 0.00, y = 0.00},
-        ["Evenshade's Overlook"] = {x = 0.00, y = 0.00},
-        ["Bristleback Retreat"] = {x = 0.00, y = 0.00},
-        ["Magram Front"] = {x = 0.00, y = 0.00},
-        ["Outcast Hideaway"] = {x = 0.00, y = 0.00},
-        ["Shen'dralas"] = {x = 0.00, y = 0.00},
-        ["Forlorn Gardens"] = {x = 0.00, y = 0.00},
+        ["Valley of Bones"] = {x = 0.59, y = 0.20},
+        -- Fog/name unreliable on Forever; use Explore Shen'Dralas (63684) criteria.
+        ["Evenshade's Overlook"] = {x = 0.00, y = 0.00, nativeAchievementId = 63684, criteriaIndex = 2},
+        ["Bristleback Retreat"] = {x = 0.73, y = 0.28},
+        ["Magram Front"] = {x = 0.00, y = 0.00, nativeAchievementId = 63684, criteriaIndex = 4},
+        ["Outcast Hideaway"] = {x = 0.00, y = 0.00, nativeAchievementId = 63684, criteriaIndex = 5},
+        ["Forlorn Gardens"] = {x = 0.73, y = 0.75},
     },
     ["Silithus"] = {
         ["Southwind Village"] = {x = 0.63, y = 0.48},
@@ -1092,9 +1095,25 @@ end
 --   locationName: string (optional) - Location name within the zone
 -- Returns: boolean, errorMessage
 ---------------------------------------
+-- Forever fog/name can show undiscovered areas as explored. For tagged locations,
+-- GetAchievementCriteriaInfo(...).completed is character-scoped and reliable.
+local function IsNativeCriteriaCompleted(achievementId, criteriaIndex)
+    if not achievementId or not criteriaIndex or type(GetAchievementCriteriaInfo) ~= "function" then
+        return false
+    end
+    local ok, _, _, completed = pcall(GetAchievementCriteriaInfo, achievementId, criteriaIndex)
+    return ok and completed == true
+end
+
 local function CheckMapDiscovery(mapID, x, y, zone, locationName)
     -- If zone and locationName provided, look them up
     if zone and locationName then
+        local zoneLocations = LocationMap[zone]
+        local loc = zoneLocations and zoneLocations[locationName]
+        if loc and loc.nativeAchievementId and loc.criteriaIndex then
+            return IsNativeCriteriaCompleted(loc.nativeAchievementId, loc.criteriaIndex), nil
+        end
+
         local foundMapID = GetMapIDForZone(zone)
         if not foundMapID then
             return false, "Unknown zone: " .. tostring(zone)
@@ -1239,7 +1258,12 @@ local function GetZoneDiscoveryDetails(zone)
     local discoveredCount = 0
 
     for locationName, coords in pairs(LocationMap[zoneName]) do
-        local discovered = IsExploredAtPosition(mapID, coords.x, coords.y)
+        local discovered
+        if coords.nativeAchievementId and coords.criteriaIndex then
+            discovered = IsNativeCriteriaCompleted(coords.nativeAchievementId, coords.criteriaIndex)
+        else
+            discovered = IsExploredAtPosition(mapID, coords.x, coords.y)
+        end
         if discovered then
             discoveredCount = discoveredCount + 1
         end
@@ -1296,3 +1320,28 @@ addon.CheckMapDiscoveryByLocation = CheckMapDiscoveryByLocation
 addon.CheckMapDiscoveryByCoords = CheckMapDiscoveryByCoords
 addon.CheckZoneDiscovery = CheckZoneDiscovery
 addon.GetZoneDiscoveryDetails = GetZoneDiscoveryDetails
+
+-- Hybrid zones (Mulgore / Shen'Dralas): criteria progress does not fire MAP_EXPLORATION_UPDATED.
+local criteriaOverrideAchievementIds = {
+    [736] = true,   -- Explore Mulgore
+    [63684] = true, -- Explore Shen'Dralas
+}
+local criteriaRefreshPending = false
+local criteriaRefreshFrame = CreateFrame("Frame")
+criteriaRefreshFrame:RegisterEvent("CRITERIA_UPDATE")
+criteriaRefreshFrame:RegisterEvent("ACHIEVEMENT_EARNED")
+criteriaRefreshFrame:SetScript("OnEvent", function(_, event, arg1)
+    if event == "ACHIEVEMENT_EARNED" and not criteriaOverrideAchievementIds[tonumber(arg1)] then
+        return
+    end
+    if criteriaRefreshPending then
+        return
+    end
+    criteriaRefreshPending = true
+    C_Timer.After(0.5, function()
+        criteriaRefreshPending = false
+        if addon and type(addon.EvaluateCustomCompletions) == "function" then
+            addon.EvaluateCustomCompletions()
+        end
+    end)
+end)
