@@ -100,7 +100,7 @@ local function CreateGuildFirstToast()
     f:SetSize(320, 92) -- 92 for bronze, 100 for dark bronze
     -- Forever: one toast higher, clear of Blizzard's legacy achievement alerts.
     local isForever = addon.IsForeverClient and addon.IsForeverClient()
-    f:SetPoint("CENTER", 0, isForever and -200 or -300) -- previously -180
+    f:SetPoint("CENTER", 0, isForever and -300 or -300) -- previously -180
     f:Hide()
     f:SetFrameStrata("TOOLTIP")
     f:SetFrameLevel(100)
