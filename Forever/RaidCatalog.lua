@@ -6,6 +6,70 @@ local ClassColor = (addon and addon.GetClassColor())
 local table_insert = table.insert
 
 local Raids = {
+  -- Onyxia's Lair (Level 60)
+  {
+    achId = "ONY",
+    title = "Onyxia's Lair",
+    tooltip = "Defeat " .. ClassColor .. "Onyxia|r",
+    icon = 254650,
+    points = 50,
+    staticPoints = false,
+    requiredMapId = 249,
+    requiredKills = {
+      [10184] = 1,  -- Onyxia
+    },
+    bossOrder = {10184}
+  },
+
+  -- Hyjal Summit (Level 60)
+  {
+    achId = "HYJAL",
+    title = "Hyjal Summit",
+    tooltip = "Defeat the bosses of " .. ClassColor .. "Hyjal Summit|r",
+    icon = 254650,
+    points = 50,
+    staticPoints = false,
+    requiredMapId = 249,
+    requiredKills = {
+      [00000] = 1,  -- Bandalar
+      [00000] = 1,  -- Time-Lost Battalion
+      [00000] = 1,  -- Old Gloomlurker
+      [00000] = 1,  -- Kathris the Haunted
+      [00000] = 1,  -- Eldser Minderel
+      [00000] = 1,  -- Council of Thorns
+      [00000] = 1,  -- The Wild King
+      [00000] = 1,  -- Ancient of Decay
+      [00000] = 1,  -- Sylvestris Dusksong
+      [00000] = 1,  -- Gharalis the Abyssal
+      [00000] = 1,  -- Anara Chillwind
+      [00000] = 1,  -- Tracker Stillwind
+      [00000] = 1,  -- Nythus the Dreambound
+    },
+    bossOrder = {00000}
+  },
+
+  -- Barrow Deeps (Level 60)
+  {
+    achId = "BARROW",
+    title = "Barrow Deeps",
+    tooltip = "Defeat the bosses of " .. ClassColor .. "Barrow Deeps|r",
+    icon = 254650,
+    points = 50,
+    staticPoints = false,
+    requiredMapId = 249,
+    requiredKills = {
+      [00000] = 1,  -- Chillhowl
+      [00000] = 1,  -- Khalith the Dreadspinner
+      [00000] = 1,  -- Amethrax
+      [00000] = 1,  -- BandaRavus and Darlissa
+      [00000] = 1,  -- Elder Tangleclaw
+      [00000] = 1,  -- Well of Sorrow
+      [00000] = 1,  -- Del'lynar Songwood
+      [00000] = 1,  -- Sonya Darkhallow
+    },
+    bossOrder = {00000}
+  },
+
   -- Molten Core (Level 60)
   -- {
   --   achId = "MC",
@@ -29,21 +93,6 @@ local Raids = {
   --   },
   --   bossOrder = {12118, 11982, 12259, 12057, 12264, 12056, 11988, 12098, 12018, 11502}
   -- },
-
-  -- Onyxia's Lair (Level 60)
-  {
-    achId = "ONY",
-    title = "Onyxia's Lair",
-    tooltip = "Defeat " .. ClassColor .. "Onyxia|r",
-    icon = 254650,
-    points = 50,
-    staticPoints = false,
-    requiredMapId = 249,
-    requiredKills = {
-      [10184] = 1,  -- Onyxia
-    },
-    bossOrder = {10184}
-  },
 
   -- -- Blackwing Lair (Level 60)
   -- {
