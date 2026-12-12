@@ -2254,8 +2254,10 @@ end
 C_Timer.After(1.0, HookAchievementRefresh)
 
 ---------------------------------------
--- Map exploration: MAP_EXPLORATION_UPDATED runs after fog updates (reliable vs zone/minimap).
--- EvaluateCustomCompletions marks rows; tracker refreshes when a zone list is tracked.
+-- Exploration tracker refresh
+-- Fog clients: MAP_EXPLORATION_UPDATED
+-- Forever native criteria: CRITERIA_UPDATE / ACHIEVEMENT_EARNED
+-- Debounced; only rebuilds when a tracked ach has an exploration checklist.
 ---------------------------------------
 
 local function GetExplorationZoneForAchievementId(achId)
@@ -2276,8 +2278,22 @@ local function GetExplorationZoneForAchievementId(achId)
     return nil
 end
 
-local function HasTrackedExplorationWithMapData()
+-- Cheap: any tracked row with an explorationZone (no API calls).
+local function HasTrackedExplorationZone()
     if not next(trackedAchievements) then
+        return false
+    end
+    for achId, _ in pairs(trackedAchievements) do
+        if GetExplorationZoneForAchievementId(achId) then
+            return true
+        end
+    end
+    return false
+end
+
+-- After debounce: confirm checklist data exists before rebuilding the tracker.
+local function HasTrackedExplorationChecklist()
+    if not HasTrackedExplorationZone() then
         return false
     end
     if not (addon and type(addon.GetZoneDiscoveryDetails) == "function") then
@@ -2301,24 +2317,27 @@ local explorationRefreshFrame = CreateFrame("Frame")
 pcall(function()
     explorationRefreshFrame:RegisterEvent("MAP_EXPLORATION_UPDATED")
 end)
--- MAP_EXPLORATION_UPDATED fires repeatedly while moving through unexplored terrain, and this
--- handler drives a full tracker rebuild. Debounce so a run through new territory costs one pass.
+pcall(function()
+    explorationRefreshFrame:RegisterEvent("CRITERIA_UPDATE")
+end)
+pcall(function()
+    explorationRefreshFrame:RegisterEvent("ACHIEVEMENT_EARNED")
+end)
+-- These events can burst while exploring; debounce to one tracker rebuild.
 local explorationRefreshPending = false
 
 local function RefreshTrackerForExploration()
     explorationRefreshPending = false
-    -- addon.AchEvt already runs EvaluateCustomCompletions on this event (also debounced), so only
-    -- evaluate here if that frame never got created.
+    -- Fog path: addon.AchEvt already runs EvaluateCustomCompletions on MAP_EXPLORATION_UPDATED.
+    -- Forever native path: CheckMapDiscovery runs EvaluateCustomCompletions on criteria/earn.
+    -- Only evaluate here if neither frame exists.
     if not (addon and addon.AchEvt) and addon and type(addon.EvaluateCustomCompletions) == "function" then
         addon.EvaluateCustomCompletions()
     end
     if not isInitialized then
         return
     end
-    if not next(trackedAchievements) then
-        return
-    end
-    if not HasTrackedExplorationWithMapData() then
+    if not HasTrackedExplorationChecklist() then
         return
     end
     if AchievementTracker and AchievementTracker.Update then
@@ -2326,13 +2345,17 @@ local function RefreshTrackerForExploration()
     end
 end
 
-explorationRefreshFrame:SetScript("OnEvent", function()
+explorationRefreshFrame:SetScript("OnEvent", function(_, event)
+    -- Criteria/earn: skip unless an exploration ach is tracked (no API work).
+    if event ~= "MAP_EXPLORATION_UPDATED" and not HasTrackedExplorationZone() then
+        return
+    end
     if explorationRefreshPending then
         return
     end
     explorationRefreshPending = true
     if C_Timer and C_Timer.After then
-        -- Slightly behind addon.AchEvt's 0.5s pass so completions are already evaluated.
+        -- Slightly behind completion passes (0.5s) so checklists see updated criteria.
         C_Timer.After(0.6, RefreshTrackerForExploration)
     else
         RefreshTrackerForExploration()

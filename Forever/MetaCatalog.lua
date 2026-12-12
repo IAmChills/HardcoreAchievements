@@ -120,6 +120,14 @@ local raidAchievements = GetRaidMasterAchievements()
 local secondaryProfAchievements = GetSecondaryProfessionMasterAchievements()
 local continentExplorationAchievements = {"ExploreKalimdor", "ExploreEasternKingdoms"}
 
+-- Explore Azeroth (62053): criteria are Explore Eastern Kingdoms + Explore Kalimdor.
+local EXPLORE_AZEROTH_NATIVE_ID = 62053
+local IsNativeAchievementEarnedByMe = (addon and addon.IsNativeAchievementEarnedByMe)
+
+if addon and addon.SetZoneNativeExplorationId then
+  addon.SetZoneNativeExplorationId("Azeroth", EXPLORE_AZEROTH_NATIVE_ID)
+end
+
 ---------------------------------------
 -- Meta Achievement Definitions
 ---------------------------------------
@@ -168,9 +176,13 @@ local MetaAchievements = {
     tooltip = "Complete all continent exploration achievements",
     icon = 237381,
     points = 100,
+    -- Tooltip still lists HCA continent achs; completion follows native Explore Azeroth.
     requiredAchievements = continentExplorationAchievements,
     achievementOrder = continentExplorationAchievements,
-    nativeAchievementId = 62382, -- Forever Legacy: Explorer
+    nativeAchievementId = EXPLORE_AZEROTH_NATIVE_ID,
+    customIsCompleted = function()
+      return IsNativeAchievementEarnedByMe and IsNativeAchievementEarnedByMe(EXPLORE_AZEROTH_NATIVE_ID)
+    end,
   },
   {
     achId = "SecoProfMeta",

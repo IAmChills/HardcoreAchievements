@@ -1479,21 +1479,7 @@ do
                         if EvaluateCustomCompletions then
                             EvaluateCustomCompletions(UnitLevel("player") or 1)
                         end
-                        for _, row in ipairs(addon.AchievementRowModel or {}) do
-                            if not row.completed and row.id == "OrgA" and PlayerFactionMatches and PlayerFactionMatches(FACTION_ALLIANCE) then
-                                if addon and addon.CheckZoneDiscovery and addon.CheckZoneDiscovery(1411) then
-                                    MarkRowCompleted(row)
-                                    local iconTex, titleText, frame = GetAchievementToastDisplay(row)
-                                    CreateAchToast(iconTex, titleText, row.points, frame or row)
-                                end
-                            elseif not row.completed and row.id == "StormH" and PlayerFactionMatches and PlayerFactionMatches(FACTION_HORDE) then
-                                if addon and addon.CheckZoneDiscovery and addon.CheckZoneDiscovery(1429) then
-                                    MarkRowCompleted(row)
-                                    local iconTex, titleText, frame = GetAchievementToastDisplay(row)
-                                    CreateAchToast(iconTex, titleText, row.points, frame or row)
-                                end
-                            end
-                        end
+                        -- OrgA / StormH complete via native explore criteria (EvaluateCustomCompletions).
                     end)
                 end
             elseif event == "PLAYER_DEAD" then

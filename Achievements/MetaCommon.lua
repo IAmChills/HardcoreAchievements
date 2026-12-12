@@ -145,6 +145,8 @@ local function registerMetaAchievement(def)
     requiredAchievements = requiredAchievements,
     achievementOrder = achievementOrder,
     acceptAnyVariation = acceptAnyVariation,
+    nativeAchievementId = def.nativeAchievementId,
+    customIsCompleted = def.customIsCompleted,
     isMetaAchievement = true,
   })
   end
@@ -302,6 +304,22 @@ local function registerMetaAchievement(def)
     state.completed = GetCurrentCompletionState()
     if state.completed then
       return true
+    end
+
+    -- Optional native/custom gate (e.g. Forever Explorer via Explore Azeroth).
+    if type(def.customIsCompleted) == "function" then
+      if AnyRequiredAchievementFailed() then
+        MarkAsFailed()
+        return false
+      end
+      ClearFailedState()
+      local ok, result = pcall(def.customIsCompleted)
+      if ok and result == true then
+        state.completed = true
+        SaveProgress()
+        return true
+      end
+      return false
     end
 
     -- If any required achievement is failed, mark meta achievement as failed
