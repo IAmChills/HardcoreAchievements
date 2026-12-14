@@ -440,6 +440,7 @@ end
 
 -- Persist an extra-credit boss kill. Returns points added (0 if already awarded).
 -- Additive after multipliers, same as self-found: +5 per boss.
+-- Points bank immediately toward the character total; the main clear does not need to be done.
 local function AwardDungeonExtraCreditKill(achId, npcId)
     if not achId or npcId == nil or not addon or type(addon.GetCharDB) ~= "function" then
         return 0
@@ -465,8 +466,24 @@ local function AwardDungeonExtraCreditKill(achId, npcId)
     end
 
     if rec.completed then
+        -- Already cleared: fold into stored completion points.
         rec.points = (tonumber(rec.points) or 0) + EXTRA_CREDIT_POINTS_PER_BOSS
         ApplyExtraCreditPointsToRow(achId, rec)
+    else
+        -- Incomplete clear: still bank into totals / row preview immediately.
+        if addon.InvalidateCachedAchievementStats then
+            addon.InvalidateCachedAchievementStats()
+        end
+        if addon.UpdateTotalPoints then
+            addon.UpdateTotalPoints()
+        end
+        if addon.RefreshAuxiliaryViews then
+            addon.RefreshAuxiliaryViews()
+        end
+        local row = addon.GetAchievementRow and addon.GetAchievementRow(achId)
+        if row and addon.RefreshAllAchievementPoints then
+            addon.RefreshAllAchievementPoints({ row })
+        end
     end
     return EXTRA_CREDIT_POINTS_PER_BOSS
 end

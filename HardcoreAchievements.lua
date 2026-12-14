@@ -880,7 +880,7 @@ local function IsRowOutleveledImpl(row)
     -- under-cap progress. An over-cap kill/accept must not revive an already-failed row.
     if isOverLevel and questID and not (progress and progress.quest) and questReadyForTurnIn then
         if underCapProgressLevel() then
-            return false
+        return false
         end
         return true
     end
@@ -925,7 +925,7 @@ local function IsRowOutleveledImpl(row)
                 if questID and questInLog then
                     local levelAtKill = tonumber(progress.levelAtKill)
                     if levelAtKill and levelAtKill <= row.maxLevel then
-                        return false
+                    return false
                     end
                     return isOverLevel
                 end
@@ -1186,6 +1186,16 @@ local function GetTotalPoints()
     for _, row in ipairs(GetAchievementRows()) do
         if row.completed and (row.points or 0) > 0 then
             total = total + row.points
+        elseif not row.completed then
+            -- Dungeon extra-credit rares bank immediately, even before the main clear.
+            local id = row.id or row.achId
+            local extra = 0
+            if id and addon and addon.GetExtraCreditPoints then
+                extra = tonumber(addon.GetExtraCreditPoints(id)) or 0
+            end
+            if extra > 0 then
+                total = total + extra
+            end
         end
     end
     return total
@@ -1639,77 +1649,77 @@ end
 -- Also used by admin corrections that change solo status on an already-completed achievement.
 -- Defined on addon rather than as a local: the main chunk is near Lua's 200-local limit.
 function addon.ComputeCompletionPoints(row, progress, wasSolo, rec)
-    -- Check if we have pointsAtKill value in progress to use those points
-    local finalPoints = tonumber(row.points) or 0
-    if progress and progress.pointsAtKill then
-        -- Use the points that were stored at the time of kill/quest (without self-found bonus)
-        finalPoints = tonumber(progress.pointsAtKill) or 0
-        if IsSelfFound() then
-            local baseForBonus = row.originalPoints or row.revealPointsBase or 0
-            local bonus = GetSelfFoundBonus(baseForBonus)
-            if bonus > 0 and finalPoints > 0 then
-                finalPoints = finalPoints + bonus
-                -- Mark that we've already applied self-found bonus so ApplySelfFoundBonus doesn't add it again
-                rec.SFMod = true
+        -- Check if we have pointsAtKill value in progress to use those points
+        local finalPoints = tonumber(row.points) or 0
+        if progress and progress.pointsAtKill then
+            -- Use the points that were stored at the time of kill/quest (without self-found bonus)
+            finalPoints = tonumber(progress.pointsAtKill) or 0
+            if IsSelfFound() then
+                local baseForBonus = row.originalPoints or row.revealPointsBase or 0
+                local bonus = GetSelfFoundBonus(baseForBonus)
+                if bonus > 0 and finalPoints > 0 then
+                    finalPoints = finalPoints + bonus
+                    -- Mark that we've already applied self-found bonus so ApplySelfFoundBonus doesn't add it again
+                    rec.SFMod = true
+                end
+            end
+        elseif row.allowSoloDouble and not row.isSecretAchievement then
+            -- No kill/quest pointsAtKill (e.g. customItem). Recompute from originalPoints so
+            -- we don't lock in Solo-mode *preview* doubling, and so actual solo gets *2 + label.
+            local basePoints = tonumber(row.originalPoints) or tonumber(row.revealPointsBase) or 0
+            if not row.staticPoints and basePoints > 0 then
+                local preset = addon and addon.GetPlayerPresetFromSettings and addon.GetPlayerPresetFromSettings() or nil
+                local multiplier = GetPresetMultiplier(preset) or 1.0
+                basePoints = basePoints + math.floor((basePoints) * (multiplier - 1) + 0.5)
+            end
+            finalPoints = wasSolo and (basePoints * 2) or basePoints
+            if IsSelfFound() then
+                local bonus = GetSelfFoundBonus(tonumber(row.originalPoints) or tonumber(row.revealPointsBase) or 0)
+                if bonus > 0 and finalPoints > 0 then
+                    finalPoints = finalPoints + bonus
+                    rec.SFMod = true
+                end
             end
         end
-    elseif row.allowSoloDouble and not row.isSecretAchievement then
-        -- No kill/quest pointsAtKill (e.g. customItem). Recompute from originalPoints so
-        -- we don't lock in Solo-mode *preview* doubling, and so actual solo gets *2 + label.
-        local basePoints = tonumber(row.originalPoints) or tonumber(row.revealPointsBase) or 0
-        if not row.staticPoints and basePoints > 0 then
-            local preset = addon and addon.GetPlayerPresetFromSettings and addon.GetPlayerPresetFromSettings() or nil
-            local multiplier = GetPresetMultiplier(preset) or 1.0
-            basePoints = basePoints + math.floor((basePoints) * (multiplier - 1) + 0.5)
-        end
-        finalPoints = wasSolo and (basePoints * 2) or basePoints
-        if IsSelfFound() then
-            local bonus = GetSelfFoundBonus(tonumber(row.originalPoints) or tonumber(row.revealPointsBase) or 0)
-            if bonus > 0 and finalPoints > 0 then
-                finalPoints = finalPoints + bonus
-                rec.SFMod = true
+
+        -- Secret achievements: compute real points from reveal base + multiplier (placeholder points are static).
+        if row.isSecretAchievement then
+            local base = tonumber(row.revealPointsBase or row.originalPoints) or 0
+            local computed = base
+            if not (row.revealStaticPoints) then
+                local preset = addon and addon.GetPlayerPresetFromSettings and addon.GetPlayerPresetFromSettings() or nil
+                local multiplier = GetPresetMultiplier(preset) or 1.0
+                computed = base + math.floor((base) * (multiplier - 1) + 0.5)
+            end
+            if row.allowSoloDouble and wasSolo then
+                computed = computed * 2
+            end
+            finalPoints = computed
+
+            -- Apply self-found bonus for any point-bearing achievement (including secrets).
+            if IsSelfFound() then
+                local bonus = GetSelfFoundBonus(base)
+                if bonus > 0 and finalPoints > 0 then
+                    finalPoints = finalPoints + bonus
+                    rec.SFMod = true
+                end
             end
         end
-    end
 
-    -- Secret achievements: compute real points from reveal base + multiplier (placeholder points are static).
-    if row.isSecretAchievement then
-        local base = tonumber(row.revealPointsBase or row.originalPoints) or 0
-        local computed = base
-        if not (row.revealStaticPoints) then
-            local preset = addon and addon.GetPlayerPresetFromSettings and addon.GetPlayerPresetFromSettings() or nil
-            local multiplier = GetPresetMultiplier(preset) or 1.0
-            computed = base + math.floor((base) * (multiplier - 1) + 0.5)
+        -- Points from pointsAtKill already include multiplier and solo doubling if applicable
+
+        -- Dungeon extra-credit bosses: flat +5 each (after multipliers / solo, same layer as self-found).
+        local extraPts = tonumber(rec.extraCreditPoints)
+        if not extraPts and progress and progress.extraCreditPoints then
+            extraPts = tonumber(progress.extraCreditPoints)
         end
-        if row.allowSoloDouble and wasSolo then
-            computed = computed * 2
+        extraPts = extraPts or 0
+        if extraPts > 0 then
+            finalPoints = finalPoints + extraPts
+            rec.extraCreditPoints = extraPts
         end
-        finalPoints = computed
-
-        -- Apply self-found bonus for any point-bearing achievement (including secrets).
-        if IsSelfFound() then
-            local bonus = GetSelfFoundBonus(base)
-            if bonus > 0 and finalPoints > 0 then
-                finalPoints = finalPoints + bonus
-                rec.SFMod = true
-            end
-        end
-    end
-
-    -- Points from pointsAtKill already include multiplier and solo doubling if applicable
-
-    -- Dungeon extra-credit bosses: flat +5 each (after multipliers / solo, same layer as self-found).
-    local extraPts = tonumber(rec.extraCreditPoints)
-    if not extraPts and progress and progress.extraCreditPoints then
-        extraPts = tonumber(progress.extraCreditPoints)
-    end
-    extraPts = extraPts or 0
-    if extraPts > 0 then
-        finalPoints = finalPoints + extraPts
-        rec.extraCreditPoints = extraPts
-    end
-    -- Mark empty table so legacy grant does not re-award on next login.
-    rec.extraCreditKills = rec.extraCreditKills or {}
+        -- Mark empty table so legacy grant does not re-award on next login.
+        rec.extraCreditKills = rec.extraCreditKills or {}
 
     return finalPoints
 end
@@ -2093,7 +2103,7 @@ local function RestoreCompletionsFromDB()
             if addon and addon.AllowSoloBonus then
                 allowSoloBonus = addon.AllowSoloBonus() and true or false
             else
-                local isHardcoreActive = C_GameRules and C_GameRules.IsHardcoreActive and C_GameRules.IsHardcoreActive() or false
+            local isHardcoreActive = C_GameRules and C_GameRules.IsHardcoreActive and C_GameRules.IsHardcoreActive() or false
                 allowSoloBonus = IsSelfFound() or not isHardcoreActive
             end
             if frame ~= row then
@@ -2145,12 +2155,12 @@ end
 -- Dashboard:Toggle already routes Forever through LegacySystemFrame when that host exists.
 -- Classic CharacterFrame tab clicks still use ShowAchievementTab directly.
 local function ToggleHardcoreAchievementsUI()
-    if addon and addon.Dashboard and addon.Dashboard.Toggle then
-        addon.Dashboard:Toggle()
+        if addon and addon.Dashboard and addon.Dashboard.Toggle then
+            addon.Dashboard:Toggle()
     elseif addon and addon.ShowDashboard then
         addon.ShowDashboard()
+        end
     end
-end
 if addon then
     addon.ToggleHardcoreAchievementsUI = ToggleHardcoreAchievementsUI
 end
@@ -2390,7 +2400,7 @@ end)
 
 -- Welcome MOTD: bump WELCOME_MESSAGE_NUMBER to show again; set WELCOME_DISABLED to suppress.
 local WELCOME_DISABLED = true
-local WELCOME_MESSAGE_NUMBER = 7
+    local WELCOME_MESSAGE_NUMBER = 7
 
 local function OnWelcomeShowQR()
     -- button2 only. Escape must not run this (cinematic skip also presses Escape).
@@ -2404,13 +2414,13 @@ end
 local function MakeWelcomeDialog(text)
     return {
         text = text,
-        button1 = "Okay",
-        button2 = "Show QR code",
-        timeout = 0,
-        whileDead = true,
-        hideOnEscape = false,
-        noCancelOnEscape = true,
-        preferredIndex = 3,
+    button1 = "Okay",
+    button2 = "Show QR code",
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = false,
+    noCancelOnEscape = true,
+    preferredIndex = 3,
         OnAccept = function() end,
         OnCancel = OnWelcomeShowQR,
     }
@@ -4454,7 +4464,7 @@ do
         -- every login while resting even when nothing meaningful changed.
         if C_Timer and C_Timer.After then
             C_Timer.After(3, function()
-                addon.Initializing = false
+        addon.Initializing = false
             end)
         else
             addon.Initializing = false
