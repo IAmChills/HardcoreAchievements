@@ -734,6 +734,7 @@ local LocationMap = {
         ["Mistvale Valley"] = {x = 0.34, y = 0.63},
         ["Wild Shore"] = {x = 0.32, y = 0.78},
         ["Jaguero Isle"] = {x = 0.39, y = 0.82},
+        ["Ruins of Aboraz"] = {x = 0.39, y = 0.58},
     },
     ["Swamp of Sorrows"] = {
         ["Stonard"] = {x = 0.45, y = 0.53}, -- *

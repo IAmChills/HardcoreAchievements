@@ -98,7 +98,7 @@ end
 local function GetRaidMasterAchievements()
     return {
         --"MC", "ONY", "BWL", "ZG", "AQ20", "AQ40", "NAXX"
-        "ONY"
+        "ONY", "HYJAL", "BARROW"
     }
 end
 
