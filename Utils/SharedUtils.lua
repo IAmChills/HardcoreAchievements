@@ -329,6 +329,7 @@ local function RegisterAchievementDef(def, overrides)
         secretTooltip = def.secretTooltip,
         secretIcon = def.secretIcon,
         secretPoints = def.secretPoints,
+        hideCompletionStat = def.hideCompletionStat or false,
         -- Link display (sender-stable title/tooltip)
         linkUsesSenderTitle = def.linkUsesSenderTitle,
         linkTitle = def.linkTitle,

@@ -36,6 +36,7 @@ local achToast = {
     QUEUE_LIMIT = 5,
     queue = {},
     showing = false,
+    cinematicHold = true,
     -- Identifies the toast on screen so a stale fade or watchdog cannot advance past a newer one.
     serial = 0,
     BG = "Interface\\AddOns\\HardcoreAchievements\\Images\\AchievementFrame.png",
@@ -337,7 +338,41 @@ function achToast.ShowNow(iconTex, title, pts, achIdOrRow, announce)
     end)
 end
 
+-- CINEMATIC_START follows PLAYER_ENTERING_WORLD by about 1.5s, and the first STOP can
+-- still report InCinematic(). Hold login toasts until that gap passes with no cinematic.
+local function InCinematicNow()
+    return type(InCinematic) == "function" and InCinematic()
+end
+
+local function ReleaseCinematicHold()
+    if InCinematicNow() then
+        return
+    end
+    achToast.cinematicHold = false
+    if not achToast.showing and #achToast.queue > 0 and achToast.ShowNext then
+        achToast.ShowNext()
+    end
+end
+
+local cinematicFrame = CreateFrame("Frame")
+cinematicFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+cinematicFrame:RegisterEvent("CINEMATIC_START")
+cinematicFrame:RegisterEvent("CINEMATIC_STOP")
+cinematicFrame:SetScript("OnEvent", function(_, event)
+    if event == "CINEMATIC_START" then
+        achToast.cinematicHold = true
+        return
+    end
+    C_Timer.After(event == "PLAYER_ENTERING_WORLD" and 3 or 0.5, ReleaseCinematicHold)
+end)
+
 function achToast.ShowNext()
+    if achToast.cinematicHold or InCinematicNow() then
+        if InCinematicNow() then
+            achToast.cinematicHold = true
+        end
+        return
+    end
     local entry = table_remove(achToast.queue, 1)
     if not entry then
         achToast.showing = false

@@ -1905,7 +1905,8 @@ local function MarkRowCompleted(row, cdbParam)
     if addon and addon.ShouldAnnounceInChat then
         shouldAnnounce = addon.ShouldAnnounceInChat() and true or false
     end
-    if not skipBroadcastForRetroactive and shouldAnnounce then
+    local allowFanfare = not (addon and addon.ShouldFanfareAchievement) or addon.ShouldFanfareAchievement(row)
+    if not skipBroadcastForRetroactive and shouldAnnounce and allowFanfare then
         local achievementTitle = (row.Title and row.Title.GetText and row.Title:GetText()) or row.title or "Unknown Achievement"
         local isForever = addon and addon.IsForeverClient and addon.IsForeverClient()
         local inInstance = IsInInstance and select(1, IsInInstance()) or false
@@ -2069,8 +2070,10 @@ local function CheckPendingCompletions()
                 local ok, result = pcall(fn, currentLevel)
                 if ok and result == true then
                     MarkRowCompleted(row)
-                    local iconTex, titleText, frame = GetAchievementToastDisplay(row)
-                    CreateAchToast(iconTex, titleText, row.points or 0, frame or row)
+                    if not addon.ShouldFanfareAchievement or addon.ShouldFanfareAchievement(row) then
+                        local iconTex, titleText, frame = GetAchievementToastDisplay(row)
+                        CreateAchToast(iconTex, titleText, row.points or 0, frame or row)
+                    end
                 end
             end
         end
@@ -4164,9 +4167,11 @@ EvaluateCustomCompletions = function(newLevel)
                 local ok, result = pcall(fn, level)
                 if ok and result == true then
                     MarkRowCompleted(row)
-                    local iconTex = (row.frame and row.frame.Icon and row.frame.Icon.GetTexture and row.frame.Icon:GetTexture()) or row.icon or 136116
-                    local titleText = (row.frame and row.frame.Title and row.frame.Title.GetText and row.frame.Title:GetText()) or row.title or "Achievement"
-                    CreateAchToast(iconTex, titleText, row.points, row.frame or row)
+                    if not addon.ShouldFanfareAchievement or addon.ShouldFanfareAchievement(row) then
+                        local iconTex = (row.frame and row.frame.Icon and row.frame.Icon.GetTexture and row.frame.Icon:GetTexture()) or row.icon or 136116
+                        local titleText = (row.frame and row.frame.Title and row.frame.Title.GetText and row.frame.Title:GetText()) or row.title or "Achievement"
+                        CreateAchToast(iconTex, titleText, row.points, row.frame or row)
+                    end
                     anyCompleted = true
                 end
             end
