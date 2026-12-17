@@ -710,6 +710,14 @@ function Sync:BuildLocalRow(options)
     if addon.GetPlayerSelfFoundLabel then
         label = addon.GetPlayerSelfFoundLabel() or ""
     end
+    -- Logout runs after auras unload, so a live check would clear a self-found character.
+    -- The buff cannot come back once lost, but a false read at logout is not that.
+    local selfFound = label == "Self Found"
+    if not selfFound and options.preserveSelfFound and type(current) == "table"
+        and (current.selfFound == true or current.label == "Self Found") then
+        selfFound = true
+        label = "Self Found"
+    end
 
     local dead = PlayerIsDead()
     if options.dead ~= nil then
@@ -739,7 +747,7 @@ function Sync:BuildLocalRow(options)
         raceId = raceId,
         sex = sex,
         label = label,
-        selfFound = label == "Self Found",
+        selfFound = selfFound,
         dead = dead,
         offline = options.offline == true,
         version = GetAddOnVersionString(),
@@ -774,6 +782,9 @@ function Sync:PublishLocal(reason)
         buildOpts.dead = true
     elseif reason == "PLAYER_LOGOUT" and current and current.dead == true then
         buildOpts.dead = true
+    end
+    if reason == "PLAYER_LOGOUT" and current and (current.selfFound == true or current.label == "Self Found") then
+        buildOpts.preserveSelfFound = true
     end
     local row = self:BuildLocalRow(buildOpts)
     if not key or not row then

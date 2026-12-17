@@ -42,36 +42,45 @@ end
 -- the true top N for any sort column. Guild/Realm scopes usually stay under this.
 local LEADERBOARD_MAX_DISPLAY_ROWS = 500
 
--- Small duplicated token table + formatter so we can pre-compute the expensive portrait string once per row.
--- This avoids calling Dashboard.LeaderboardClassCellWithPortrait (which does string_format + path concat) on every rebuild.
-local LEADERBOARD_RACE_PORTRAIT_TOKEN = {
-  [1] = "Human",
-  [2] = "Orc",
-  [3] = "Dwarf",
-  [4] = "Nightelf",
-  [5] = "Undead",
-  [6] = "Tauren",
-  [7] = "Gnome",
-  [8] = "Troll",
-  [10] = "Bloodelf",
-  [11] = "Draenei",
-  [95] = "Skyborne", -- High Order Skyborne (Alliance)
-  [96] = "Skyborne", -- Windshaper Skyborne (Horde)
+-- Race icon atlases. Skyborne is one race with separate Alliance and Horde art (ids 95 and 96).
+local LEADERBOARD_RACE_ATLAS = {
+  [1] = "human",
+  [2] = "orc",
+  [3] = "dwarf",
+  [4] = "nightelf",
+  [5] = "undead",
+  [6] = "tauren",
+  [7] = "gnome",
+  [8] = "troll",
+  [10] = "bloodelf",
+  [11] = "draenei",
 }
 
-local function FormatClassPortrait(classText, raceId, sex)
+local function RaceIconAtlas(raceId, sex)
   local rid = tonumber(raceId)
   local sx = tonumber(sex)
-  if not sx or (sx ~= 2 and sx ~= 3) then
+  if sx ~= 2 and sx ~= 3 then
     sx = 2
   end
-  local token = rid and LEADERBOARD_RACE_PORTRAIT_TOKEN[rid]
-  if not token then
-    return tostring(classText or "")
+  local gender = (sx == 3) and "female" or "male"
+  if rid == 95 or rid == 96 then
+    local faction = (rid == 96) and "Horde" or "Alliance"
+    return "raceicon128-skyborne-" .. gender .. "-" .. faction .. "-SD"
   end
-  local gender = (sx == 3) and "Female" or "Male"
-  local path = "Interface\\AddOns\\HardcoreAchievements\\Images\\Icons\\Achievement_Character_" .. token .. "_" .. gender .. ".PNG"
-  return string.format("|T%s:16:16:0:-1|t %s", path, tostring(classText or ""))
+  local token = rid and LEADERBOARD_RACE_ATLAS[rid]
+  if not token then
+    return nil
+  end
+  return "raceicon-sd-" .. token .. "-" .. gender
+end
+
+function Leaderboard.FormatClassPortrait(classText, raceId, sex)
+  local atlas = RaceIconAtlas(raceId, sex)
+  local label = tostring(classText or "")
+  if not atlas then
+    return label
+  end
+  return string.format("|A:%s:16:16:0:-1|a %s", atlas, label)
 end
 
 local function GetLeaderboardAchievementColorCode(completed, total)
@@ -395,7 +404,7 @@ local function BuildDisplayRow(key, row, now, presence)
         _sortSelfFound = selfFound and 1 or 0,
         _sortUpdated = lastSeenSec,
         _sortLastOnline = lastOnlineSec,
-        _displayClassPortrait = FormatClassPortrait(classLabel, row.raceId, row.sex),
+        _displayClassPortrait = Leaderboard.FormatClassPortrait(classLabel, row.raceId, row.sex),
         _displayAchievementColor = GetLeaderboardAchievementColorCode(tonumber(row.completed) or 0, tonumber(row.total) or 0),
     }
 end

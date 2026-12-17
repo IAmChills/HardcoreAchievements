@@ -324,7 +324,9 @@ function Leaderboard.RebuildCompletionStatsCache()
         local idKey = tostring(achId)
         local req = GetDefRequirements(def)
         local have, total = 0, 0
-        if req.impossible then
+        if def.hideCompletionStat then
+            -- Account-wide earns have no account id on a character row, so the tally lies.
+        elseif req.impossible then
             -- No row can satisfy this def; leave the tally empty so the tooltip omits the line.
         elseif req.unrestricted then
             total = reporterCount
@@ -406,7 +408,8 @@ function Leaderboard.BuildLocalCompletedIds()
         return ids
     end
     for achId, rec in pairs(achievements) do
-        if type(rec) == "table" and rec.completed then
+        local def = addon.AchievementDefs and addon.AchievementDefs[tostring(achId)]
+        if type(rec) == "table" and rec.completed and not (def and def.hideCompletionStat) then
             table_insert(ids, tostring(achId))
         end
     end

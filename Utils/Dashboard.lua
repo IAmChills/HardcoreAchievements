@@ -1122,35 +1122,12 @@ local function GetLeaderboardFactionTextures(faction)
   return nil, nil
 end
 
--- Images\\Icons\\Achievement_Character_<race>_<Male|Female>.PNG — race id from UnitRace arg3; sex UnitSex 2=male / 3=female.
-local LEADERBOARD_RACE_PORTRAIT_TOKEN = {
-  [1] = "Human",
-  [2] = "Orc",
-  [3] = "Dwarf",
-  [4] = "Nightelf",
-  [5] = "Undead",
-  [6] = "Tauren",
-  [7] = "Gnome",
-  [8] = "Troll",
-  [10] = "Bloodelf",
-  [11] = "Draenei",
-  [95] = "Skyborne", -- High Order Skyborne (Alliance)
-  [96] = "Skyborne", -- Windshaper Skyborne (Horde)
-}
-
 local function LeaderboardClassCellWithPortrait(classText, raceId, sex)
-  local rid = tonumber(raceId)
-  local sx = tonumber(sex)
-  if not sx or (sx ~= 2 and sx ~= 3) then
-    sx = 2
+  local formatPortrait = addon.Leaderboard and addon.Leaderboard.FormatClassPortrait
+  if type(formatPortrait) == "function" then
+    return formatPortrait(classText, raceId, sex)
   end
-  local token = rid and LEADERBOARD_RACE_PORTRAIT_TOKEN[rid]
-  if not token then
-    return tostring(classText or "")
-  end
-  local gender = (sx == 3) and "Female" or "Male"
-  local path = "Interface\\AddOns\\HardcoreAchievements\\Images\\Icons\\Achievement_Character_" .. token .. "_" .. gender .. ".PNG"
-  return string_format("|T%s:16:16:0:-1|t %s", path, tostring(classText or ""))
+  return tostring(classText or "")
 end
 
 local function GetLeaderboardLocalCharacterKey()
