@@ -42,8 +42,25 @@ end
 -- the true top N for any sort column. Guild/Realm scopes usually stay under this.
 local LEADERBOARD_MAX_DISPLAY_ROWS = 500
 
--- Race icon atlases. Skyborne is one race with separate Alliance and Horde art (ids 95 and 96).
-local LEADERBOARD_RACE_ATLAS = {
+-- Forever uses named race atlases. Skyborne is one race with separate Alliance and Horde art (ids 95 and 96).
+-- Classic Era and TBC use Interface\Glues\CharacterCreate\UI-CharacterCreate-Races.
+-- Classic's sheet is 256x256. TBC's is 512x256 and adds Blood Elf and Draenei in the extra column.
+local RACE_SHEET = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Races"
+local CLASSIC_RACE_COORDS = {
+  [1] = { [2] = { 0, 64, 0, 64 }, [3] = { 0, 64, 128, 192 } }, -- Human
+  [3] = { [2] = { 64, 128, 0, 64 }, [3] = { 64, 128, 128, 192 } }, -- Dwarf
+  [7] = { [2] = { 128, 192, 0, 64 }, [3] = { 128, 192, 128, 192 } }, -- Gnome
+  [4] = { [2] = { 192, 256, 0, 64 }, [3] = { 192, 256, 128, 192 } }, -- Night Elf
+  [6] = { [2] = { 0, 64, 64, 128 }, [3] = { 0, 64, 192, 256 } }, -- Tauren
+  [5] = { [2] = { 64, 128, 64, 128 }, [3] = { 64, 128, 192, 256 } }, -- Undead
+  [8] = { [2] = { 128, 192, 64, 128 }, [3] = { 128, 192, 192, 256 } }, -- Troll
+  [2] = { [2] = { 192, 256, 64, 128 }, [3] = { 192, 256, 192, 256 } }, -- Orc
+}
+local TBC_RACE_COORDS = {
+  [11] = { [2] = { 256, 320, 0, 64 }, [3] = { 256, 320, 128, 192 } }, -- Draenei
+  [10] = { [2] = { 256, 320, 64, 128 }, [3] = { 256, 320, 192, 256 } }, -- Blood Elf
+}
+local FOREVER_RACE_ATLAS = {
   [1] = "human",
   [2] = "orc",
   [3] = "dwarf",
@@ -56,31 +73,74 @@ local LEADERBOARD_RACE_ATLAS = {
   [11] = "draenei",
 }
 
-local function RaceIconAtlas(raceId, sex)
-  local rid = tonumber(raceId)
+local portraitMode = "classic"
+if addon.IsForeverClient and addon.IsForeverClient() then
+  portraitMode = "forever"
+else
+  local _, _, _, tocversion = GetBuildInfo()
+  local interfaceVersion = tonumber(tocversion) or 0
+  if interfaceVersion >= 20000 and interfaceVersion < 30000 then
+    portraitMode = "tbc"
+  end
+end
+
+local function PortraitSex(sex)
   local sx = tonumber(sex)
   if sx ~= 2 and sx ~= 3 then
-    sx = 2
+    return 2
   end
-  local gender = (sx == 3) and "female" or "male"
+  return sx
+end
+
+local function ForeverRaceAtlas(raceId, sex)
+  local rid = tonumber(raceId)
+  local gender = (PortraitSex(sex) == 3) and "female" or "male"
   if rid == 95 or rid == 96 then
     local faction = (rid == 96) and "Horde" or "Alliance"
     return "raceicon128-skyborne-" .. gender .. "-" .. faction .. "-SD"
   end
-  local token = rid and LEADERBOARD_RACE_ATLAS[rid]
+  local token = rid and FOREVER_RACE_ATLAS[rid]
   if not token then
     return nil
   end
   return "raceicon-sd-" .. token .. "-" .. gender
 end
 
+local function SheetPortraitMarkup(coords, sheetWidth, sheetHeight)
+  return string.format(
+    "|T%s:16:16:0:-1:%d:%d:%d:%d:%d:%d|t",
+    RACE_SHEET,
+    sheetWidth,
+    sheetHeight,
+    coords[1], coords[2], coords[3], coords[4]
+  )
+end
+
 function Leaderboard.FormatClassPortrait(classText, raceId, sex)
-  local atlas = RaceIconAtlas(raceId, sex)
   local label = tostring(classText or "")
-  if not atlas then
+  local sx = PortraitSex(sex)
+  local markup
+  if portraitMode == "forever" then
+    local atlas = ForeverRaceAtlas(raceId, sex)
+    if atlas then
+      markup = string.format("|A:%s:16:16:0:-1|a", atlas)
+    end
+  else
+    local rid = tonumber(raceId)
+    local sheetWidth, sheetHeight = 256, 256
+    local coords = rid and CLASSIC_RACE_COORDS[rid] and CLASSIC_RACE_COORDS[rid][sx]
+    if portraitMode == "tbc" then
+      sheetWidth, sheetHeight = 512, 256
+      coords = (rid and TBC_RACE_COORDS[rid] and TBC_RACE_COORDS[rid][sx]) or coords
+    end
+    if coords then
+      markup = SheetPortraitMarkup(coords, sheetWidth, sheetHeight)
+    end
+  end
+  if not markup then
     return label
   end
-  return string.format("|A:%s:16:16:0:-1|a %s", atlas, label)
+  return markup .. " " .. label
 end
 
 local function GetLeaderboardAchievementColorCode(completed, total)
