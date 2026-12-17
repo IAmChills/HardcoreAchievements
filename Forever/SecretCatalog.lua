@@ -17,7 +17,7 @@ local table_insert = table.insert
 local string_format = string.format
 
 -- Realm calendar date. Login on this day, on a Hardcore ruleset, earns Secret016 for the account.
-local LAUNCH_YEAR, LAUNCH_MONTH, LAUNCH_DAY = 2026, 12, 16
+local LAUNCH_YEAR, LAUNCH_MONTH, LAUNCH_DAY = 2027, 02, 04
 
 local function IsHardcoreRuleset()
   return C_GameRules and C_GameRules.IsHardcoreActive and C_GameRules.IsHardcoreActive() or false
