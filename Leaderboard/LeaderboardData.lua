@@ -42,7 +42,8 @@ end
 -- the true top N for any sort column. Guild/Realm scopes usually stay under this.
 local LEADERBOARD_MAX_DISPLAY_ROWS = 500
 
--- Forever uses named race atlases. Skyborne is one race with separate Alliance and Horde art (ids 95 and 96).
+-- Forever uses named race atlases. Skyborne ids 95 and 96 are Alliance and Horde.
+-- Faction atlases are optional; without them both factions share the male/female icons.
 -- Classic Era and TBC use Interface\Glues\CharacterCreate\UI-CharacterCreate-Races.
 -- Classic's sheet is 256x256. TBC's is 512x256 and adds Blood Elf and Draenei in the extra column.
 local RACE_SHEET = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Races"
@@ -92,12 +93,19 @@ local function PortraitSex(sex)
   return sx
 end
 
+local skyborneHasFactionArt = C_Texture and C_Texture.GetAtlasExists
+  and C_Texture.GetAtlasExists("raceicon128-skyborne-male-Alliance-SD")
+  and true or false
+
 local function ForeverRaceAtlas(raceId, sex)
   local rid = tonumber(raceId)
   local gender = (PortraitSex(sex) == 3) and "female" or "male"
   if rid == 95 or rid == 96 then
-    local faction = (rid == 96) and "Horde" or "Alliance"
-    return "raceicon128-skyborne-" .. gender .. "-" .. faction .. "-SD"
+    if skyborneHasFactionArt then
+      local faction = (rid == 96) and "Horde" or "Alliance"
+      return "raceicon128-skyborne-" .. gender .. "-" .. faction .. "-SD"
+    end
+    return "raceicon128-skyborne-" .. gender
   end
   local token = rid and FOREVER_RACE_ATLAS[rid]
   if not token then
