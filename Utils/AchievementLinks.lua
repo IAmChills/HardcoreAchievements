@@ -230,7 +230,19 @@ if Old_ItemRef_SetHyperlink then
 			-- Special handling for dungeon and raid achievements: points under description, then list required bosses/NPCs
 			-- Show boss list for achievements with requiredKills and mapID (dungeons) or isRaid flag (raids)
 			local showedDungeonDetails = false
-			if rec and rec.requiredKills and next(rec.requiredKills) ~= nil and (rec.mapID or rec.isRaid) then
+			if rec and rec.isRaid and rec.nativeAchievementId and addon and addon.GetNativeAchievementCriteriaDetails then
+				local details = addon.GetNativeAchievementCriteriaDetails(rec.nativeAchievementId)
+				if details and #details > 0 then
+					showedDungeonDetails = true
+					ItemRefTooltip:AddLine(" ")
+					ItemRefTooltip:AddLine("Required Bosses:", 0, 1, 0)
+					for i = 1, #details do
+						local info = details[i]
+						local done = info.discovered and true or false
+						ItemRefTooltip:AddLine(tostring(info.name or "Unknown"), done and 1 or 0.5, done and 1 or 0.5, done and 1 or 0.5)
+					end
+				end
+			elseif rec and rec.requiredKills and next(rec.requiredKills) ~= nil and (rec.mapID or rec.isRaid) then
 				showedDungeonDetails = true
 				ItemRefTooltip:AddLine(" ")
 				local header = (addon and addon.GetRequiredKillHeader and addon.GetRequiredKillHeader(rec, nil)) or "Required Bosses"

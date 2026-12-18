@@ -1075,12 +1075,19 @@ local function GetAchievementDescription(achievementId)
         and type(explorationTotal) == "number"
         and explorationTotal > 0
 
+    local nativeRaidId = isRaid and achDef and tonumber(achDef.nativeAchievementId) or nil
+    local nativeRaidDetails = nil
+    if nativeRaidId and addon and type(addon.GetNativeAchievementCriteriaDetails) == "function" then
+        nativeRaidDetails = addon.GetNativeAchievementCriteriaDetails(nativeRaidId)
+    end
+    local hasNativeRaidList = type(nativeRaidDetails) == "table" and #nativeRaidDetails > 0
+
     local hasContinentZoneList = isContinentExploration
         and type(requiredAchievements) == "table"
         and #requiredAchievements > 0
     
     -- For dungeon achievements, we don't need baseTooltip - only return nil if it's not a dungeon achievement and we have no tooltip
-    if not baseTooltip and not isDungeonOrRaidAchievement and not hasExplorationSubzoneList and not hasContinentZoneList then
+    if not baseTooltip and not isDungeonOrRaidAchievement and not hasExplorationSubzoneList and not hasContinentZoneList and not hasNativeRaidList then
         return nil
     end
     
@@ -1096,8 +1103,25 @@ local function GetAchievementDescription(achievementId)
         and addon.ShouldShowRequiredKillCounts(achDef, nil)
     
     -- Only include base tooltip if this is NOT a dungeon achievement and NOT showing an exploration checklist
-    if (keepBaseTooltip or (not isDungeonOrRaidAchievement and not hasExplorationSubzoneList and not hasContinentZoneList)) and baseTooltip then
+    if (keepBaseTooltip or (not isDungeonOrRaidAchievement and not hasExplorationSubzoneList and not hasContinentZoneList and not hasNativeRaidList)) and baseTooltip then
         description = baseTooltip
+    end
+
+    if hasNativeRaidList then
+        if description ~= "" then
+            description = description .. "\n\n|cff00ff00Required Bosses:|r"
+        else
+            description = "|cff00ff00Required Bosses:|r"
+        end
+        for i = 1, #nativeRaidDetails do
+            local info = nativeRaidDetails[i]
+            local name = tostring(info and info.name or "")
+            if achievementCompleted or (info and info.discovered == true) then
+                description = description .. "\n|cffffffff" .. name .. "|r"
+            else
+                description = description .. "\n|cff808080" .. name .. "|r"
+            end
+        end
     end
     
     -- Add required bosses/NPCs section if available (only for actual dungeon/raid achievements)
@@ -2291,6 +2315,28 @@ local function HasTrackedExplorationZone()
     return false
 end
 
+local function GetNativeRaidIdForAchievementId(achId)
+    if not achId then return nil end
+    local defs = addon and addon.AchievementDefs
+    local def = defs and defs[tostring(achId)]
+    if def and def.isRaid and def.nativeAchievementId then
+        return tonumber(def.nativeAchievementId)
+    end
+    return nil
+end
+
+local function HasTrackedNativeRaid()
+    if not next(trackedAchievements) then
+        return false
+    end
+    for achId, _ in pairs(trackedAchievements) do
+        if GetNativeRaidIdForAchievementId(achId) then
+            return true
+        end
+    end
+    return false
+end
+
 -- After debounce: confirm checklist data exists before rebuilding the tracker.
 local function HasTrackedExplorationChecklist()
     if not HasTrackedExplorationZone() then
@@ -2337,7 +2383,7 @@ local function RefreshTrackerForExploration()
     if not isInitialized then
         return
     end
-    if not HasTrackedExplorationChecklist() then
+    if not HasTrackedExplorationChecklist() and not HasTrackedNativeRaid() then
         return
     end
     if AchievementTracker and AchievementTracker.Update then
@@ -2347,7 +2393,7 @@ end
 
 explorationRefreshFrame:SetScript("OnEvent", function(_, event)
     -- Criteria/earn: skip unless an exploration ach is tracked (no API work).
-    if event ~= "MAP_EXPLORATION_UPDATED" and not HasTrackedExplorationZone() then
+    if event ~= "MAP_EXPLORATION_UPDATED" and not HasTrackedExplorationZone() and not HasTrackedNativeRaid() then
         return
     end
     if explorationRefreshPending then

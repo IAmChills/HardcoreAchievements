@@ -106,6 +106,7 @@ TBC\MetaCatalog.lua [AllowLoadGameType tbc]
 TBC\GuildFirstCatalog.lua [AllowLoadGameType tbc]
 TBC\ExplorationCatalog.lua [AllowLoadGameType tbc]
 
+Forever\NativeAchievements.lua [AllowLoadGameType forever, mainline]
 Forever\CheckMapDiscovery.lua [AllowLoadGameType forever, mainline]
 Forever\DungeonCommon.lua [AllowLoadGameType forever, mainline]
 Forever\DungeonSetCommon.lua [AllowLoadGameType forever, mainline]

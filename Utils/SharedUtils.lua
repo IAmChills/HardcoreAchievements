@@ -301,6 +301,7 @@ local function RegisterAchievementDef(def, overrides)
         zone = def.zone,
         explorationZone = def.explorationZone,
         explorationThreshold = def.explorationThreshold,
+        nativeAchievementId = def.nativeAchievementId,
         -- Dungeon set / reputation fields
         requiredItems = def.requiredItems,
         itemOrder = def.itemOrder,

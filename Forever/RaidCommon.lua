@@ -110,6 +110,19 @@ local function registerRaidAchievement(def)
   local requiredKills = def.requiredKills or {}
   local bossOrder = def.bossOrder  -- Optional ordering for tooltip display
   local faction = def.faction
+  local nativeAchievementId = tonumber(def.nativeAchievementId)
+  local IsNativeAchievementEarnedByMe = addon and addon.IsNativeAchievementEarnedByMe
+
+  local function NativeRaidCompleted()
+    return nativeAchievementId and IsNativeAchievementEarnedByMe and IsNativeAchievementEarnedByMe(nativeAchievementId) or false
+  end
+
+  if nativeAchievementId and addon.TrackNativeAchievementId then
+    addon.TrackNativeAchievementId(nativeAchievementId)
+  end
+  if nativeAchievementId and addon.RegisterCustomAchievement then
+    addon.RegisterCustomAchievement(achId, nil, NativeRaidCompleted)
+  end
 
   -- Expose this definition for external lookups (e.g., chat link tooltips)
   addon.RegisterAchievementDef({
@@ -125,6 +138,8 @@ local function registerRaidAchievement(def)
     bossOrder = bossOrder,
     faction = faction,
     isRaid = true,
+    nativeAchievementId = nativeAchievementId,
+    customIsCompleted = nativeAchievementId and NativeRaidCompleted or nil,
   }, { level = nil })  -- Raids have no level requirement
 
   ---------------------------------------
@@ -151,6 +166,10 @@ local function registerRaidAchievement(def)
       local _, cdb = addon.GetCharDB()
       local rec = cdb and cdb.achievements and cdb.achievements[tostring(achId)]
       completed = (rec and rec.completed) and true or false
+    end
+    -- Native raids complete only when this character earned the Legacy achievement.
+    if nativeAchievementId then
+      completed = NativeRaidCompleted()
     end
     state.completed = completed
   end
@@ -399,6 +418,9 @@ local function registerRaidAchievement(def)
   -- Helper function to process a boss kill from BOSS_KILL event (by encounter ID)
   -- This is called when BOSS_KILL fires, providing encounterID
   local function ProcessBossKillByEncounterID(encounterID)
+    if nativeAchievementId then
+      return false
+    end
     if not IsOnRequiredMap() then
       return false
     end
@@ -498,6 +520,10 @@ local function registerRaidAchievement(def)
     raidDef.allowSoloDouble = false
     raidDef.isRaid = true
     raidDef.level = nil  -- No level requirement for raids
+    raidDef.nativeAchievementId = nativeAchievementId
+    if nativeAchievementId then
+      raidDef.customIsCompleted = NativeRaidCompleted
+    end
     
     local AchievementPanel = addon and addon.AchievementPanel
     addon[rowVarName] = addon.CreateAchievementRow(
@@ -515,21 +541,33 @@ local function registerRaidAchievement(def)
       raidDef  -- Pass def with isRaid flag and allowSoloDouble forced to false
     )
     
-    -- Store requiredKills on the row for the embed UI to access
-    if requiredKills and next(requiredKills) then
-      addon[rowVarName].requiredKills = requiredKills
+    -- Native raids read bosses from the Legacy achievement, not kill counts.
+    if not nativeAchievementId then
+      if requiredKills and next(requiredKills) then
+        addon[rowVarName].requiredKills = requiredKills
+      end
+      addon[rowVarName].processBossKillByEncounterID = ProcessBossKillByEncounterID
     end
-    
-    -- Store the ProcessBossKillByEncounterID function on the row for BOSS_KILL event handler
-    addon[rowVarName].processBossKillByEncounterID = ProcessBossKillByEncounterID
     
     -- Load completion status from database on registration
     -- If the achievement was previously completed, mark the row as completed without showing toast
-    if state.completed then
+    -- Saved HCA completions stay completed. A native earn is awarded by EvaluateCustomCompletions
+    -- so the toast still fires; marking the row here on login would skip that.
+    if state.completed and not nativeAchievementId then
       if addon and addon.MarkRowCompleted then
         addon.MarkRowCompleted(addon[rowVarName])
       else
         addon[rowVarName].completed = true
+      end
+    elseif state.completed and nativeAchievementId and addon.GetCharDB then
+      local _, cdb = addon.GetCharDB()
+      local rec = cdb and cdb.achievements and cdb.achievements[tostring(achId)]
+      if rec and rec.completed then
+        if addon.MarkRowCompleted then
+          addon.MarkRowCompleted(addon[rowVarName])
+        else
+          addon[rowVarName].completed = true
+        end
       end
     end
     

@@ -8,9 +8,8 @@ local table_insert = table.insert
 local table_sort = table.sort
 local string_format = string.format
 
--- zoneName -> nativeAchievementId, and id -> true for earn events
+-- zoneName -> nativeAchievementId
 local ZoneNativeAchievementIds = {}
-local NativeExplorationAchievementIds = {}
 
 -- Fog fallback only (no native explore ID).
 local ZoneMapIDs = {
@@ -45,16 +44,9 @@ local function SetZoneNativeExplorationId(zoneName, nativeAchievementId)
         return
     end
     ZoneNativeAchievementIds[zoneName] = id
-    NativeExplorationAchievementIds[id] = true
-end
-
--- completed (4) can be account-wide; wasEarnedByMe (13) is this character.
-local function IsNativeAchievementEarnedByMe(nativeAchievementId)
-    if not nativeAchievementId or type(GetAchievementInfo) ~= "function" then
-        return false
+    if addon.TrackNativeAchievementId then
+        addon.TrackNativeAchievementId(id)
     end
-    local _, _, _, completed, _, _, _, _, _, _, _, _, wasEarnedByMe = GetAchievementInfo(nativeAchievementId)
-    return completed == true and wasEarnedByMe == true
 end
 
 local function ResolveZoneName(zone)
@@ -74,28 +66,15 @@ local function ResolveZoneName(zone)
 end
 
 local function GetNativeExplorationDetails(achievementId, zoneName)
-    if type(GetAchievementNumCriteria) ~= "function" or type(GetAchievementCriteriaInfo) ~= "function" then
-        return nil, "Achievement criteria API not available", 0, 0, zoneName, achievementId
-    end
-
-    local okNum, numCriteria = pcall(GetAchievementNumCriteria, achievementId)
-    if not okNum or type(numCriteria) ~= "number" or numCriteria < 1 then
+    local details = addon.GetNativeAchievementCriteriaDetails and addon.GetNativeAchievementCriteriaDetails(achievementId)
+    if not details then
         return nil, "No criteria for achievement: " .. tostring(achievementId), 0, 0, zoneName, achievementId
     end
 
-    local details = {}
     local discoveredCount = 0
-    for i = 1, numCriteria do
-        local ok, criteriaString, _, completed = pcall(GetAchievementCriteriaInfo, achievementId, i)
-        if ok and criteriaString then
-            local isDone = completed == true
-            if isDone then
-                discoveredCount = discoveredCount + 1
-            end
-            table_insert(details, {
-                name = criteriaString,
-                discovered = isDone,
-            })
+    for i = 1, #details do
+        if details[i].discovered then
+            discoveredCount = discoveredCount + 1
         end
     end
 
@@ -197,54 +176,13 @@ local function CheckZoneDiscovery(zone, threshold)
     return isDiscovered, message, discoveredCount, totalCount
 end
 
--- Character-scoped criteria completed (arg 3) for a named subzone on a native explore ach.
+-- Character-scoped criteria completed for a named subzone on a native explore ach.
 local function IsNativeExplorationCriteriaCompleted(achievementId, criteriaName)
-    achievementId = tonumber(achievementId)
-    if not achievementId or type(criteriaName) ~= "string" or criteriaName == "" then
-        return false
-    end
-    if type(GetAchievementNumCriteria) ~= "function" or type(GetAchievementCriteriaInfo) ~= "function" then
-        return false
-    end
-    local okNum, numCriteria = pcall(GetAchievementNumCriteria, achievementId)
-    if not okNum or type(numCriteria) ~= "number" then
-        return false
-    end
-    for i = 1, numCriteria do
-        local ok, criteriaString, _, completed = pcall(GetAchievementCriteriaInfo, achievementId, i)
-        if ok and criteriaString == criteriaName then
-            return completed == true
-        end
-    end
-    return false
+    local fn = addon.IsNativeAchievementCriteriaCompleted
+    return type(fn) == "function" and fn(achievementId, criteriaName) or false
 end
 
 addon.CheckZoneDiscovery = CheckZoneDiscovery
 addon.GetZoneDiscoveryDetails = GetZoneDiscoveryDetails
 addon.SetZoneNativeExplorationId = SetZoneNativeExplorationId
 addon.IsNativeExplorationCriteriaCompleted = IsNativeExplorationCriteriaCompleted
-addon.IsNativeAchievementEarnedByMe = IsNativeAchievementEarnedByMe
-
--- Native explore progress: debounced completion pass only.
--- ACHIEVEMENT_EARNED is filtered to registered explore IDs.
--- CRITERIA_UPDATE is unfiltered (other Legacy criteria are rare); still debounced.
--- No unconditional RefreshAllAchievementPoints — EvaluateCustomCompletions refreshes when something completes.
-local criteriaRefreshPending = false
-local criteriaRefreshFrame = CreateFrame("Frame")
-criteriaRefreshFrame:RegisterEvent("CRITERIA_UPDATE")
-criteriaRefreshFrame:RegisterEvent("ACHIEVEMENT_EARNED")
-criteriaRefreshFrame:SetScript("OnEvent", function(_, event, arg1)
-    if event == "ACHIEVEMENT_EARNED" and not NativeExplorationAchievementIds[tonumber(arg1)] then
-        return
-    end
-    if criteriaRefreshPending then
-        return
-    end
-    criteriaRefreshPending = true
-    C_Timer.After(0.5, function()
-        criteriaRefreshPending = false
-        if addon and type(addon.EvaluateCustomCompletions) == "function" then
-            addon.EvaluateCustomCompletions()
-        end
-    end)
-end)

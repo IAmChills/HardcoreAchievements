@@ -299,6 +299,28 @@ local function ShowMetaAchievementRequirements(requiredAchievements, achievement
     end
 end
 
+local function ShowNativeRaidRequirements(nativeAchievementId)
+    if not nativeAchievementId or not addon or type(addon.GetNativeAchievementCriteriaDetails) ~= "function" then
+        return
+    end
+
+    local details = addon.GetNativeAchievementCriteriaDetails(nativeAchievementId)
+    if not details or #details == 0 then
+        return
+    end
+
+    GameTooltip:AddLine("\nRequired Bosses:", 0, 1, 0)
+    for i = 1, #details do
+        local info = details[i]
+        local label = tostring(info.name or "Unknown")
+        if info.discovered then
+            GameTooltip:AddLine(label, 1, 1, 1)
+        else
+            GameTooltip:AddLine(label, 0.5, 0.5, 0.5)
+        end
+    end
+end
+
 local function ShowExplorationRequirements(explorationZone)
     if not explorationZone or not addon or type(addon.GetZoneDiscoveryDetails) ~= "function" then
         return
@@ -587,9 +609,15 @@ local function ShowAchievementTooltip(frame, data)
         end
     end
     
-    -- Show boss requirements if available
-    local bossOrder = achDef and achDef.bossOrder
-    ShowBossRequirements(achId, requiredKills, bossOrder, achievementCompleted, def, achDef)
+    -- Native raid bosses come from the Legacy achievement criteria.
+    local nativeRaidId = (achDef and achDef.isRaid and achDef.nativeAchievementId)
+        or (def and def.isRaid and def.nativeAchievementId)
+    if nativeRaidId then
+        ShowNativeRaidRequirements(nativeRaidId)
+    else
+        local bossOrder = achDef and achDef.bossOrder
+        ShowBossRequirements(achId, requiredKills, bossOrder, achievementCompleted, def, achDef)
+    end
     
     -- Show item requirements if available
     ShowItemRequirements(requiredItems, itemOrder, achievementCompleted, achId)
