@@ -690,12 +690,22 @@ local Achievements = {
     title = "Stonebound Savior",
     level = 54,
     tooltip = "Complete " .. ClassColor .. "The Stones That Bind Us|r before level 55",
-    icon = 236720,
+    icon = 135241,
     points = 10,
     allowSoloDouble = true,
     requiredQuestId = 2681,
     targetNpcId = nil,
     zone = "Blasted Lands"
+}, {
+    achId = "GorishiHiveQueen",
+    title = "Queen’s Gambit",
+    level = 54,
+    tooltip = "Complete " .. ClassColor .. "Pawn Captures Queen|r before level 55",
+    icon = 134340,
+    points = 10,
+    requiredQuestId = 4507,
+    targetNpcId = 10041,
+    zone = "Un'Goro Crater"
 }, {
     achId = "ShadowLordFeldan",
     title = "Shadow’s End",
@@ -728,16 +738,6 @@ local Achievements = {
         [10717] = 15,  -- Temporal Parasite x15
     },
     zone = "Western Plaguelands"
-}, {
-    achId = "GorishiHiveQueen",
-    title = "Queen’s Gambit",
-    level = 56,
-    tooltip = "Complete " .. ClassColor .. "Pawn Captures Queen|r before level 57",
-    icon = 134340,
-    points = 10,
-    requiredQuestId = 4507,
-    targetNpcId = 10041,
-    zone = "Un'Goro Crater"
 }, {
     achId = "OverseerMaltorius",
     title = "Master of the Forge",
