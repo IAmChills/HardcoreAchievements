@@ -1648,7 +1648,7 @@ end
 -- Points earned by a completed row (solo doubling, preset multiplier, self-found bonus, extra credit).
 -- Also used by admin corrections that change solo status on an already-completed achievement.
 -- Defined on addon rather than as a local: the main chunk is near Lua's 200-local limit.
-function addon.ComputeCompletionPoints(row, progress, wasSolo, rec)
+function addon.ComputeCompletionPoints(row, progress, wasSolo, rec, soloChanged)
         -- Check if we have pointsAtKill value in progress to use those points
         local finalPoints = tonumber(row.points) or 0
         if progress and progress.pointsAtKill then
@@ -1663,7 +1663,9 @@ function addon.ComputeCompletionPoints(row, progress, wasSolo, rec)
                     rec.SFMod = true
                 end
             end
-        elseif row.allowSoloDouble and not row.isSecretAchievement then
+        elseif (row.allowSoloDouble or soloChanged) and not row.isSecretAchievement then
+            -- A corrected completion may predate the removal of solo eligibility.
+            -- Its row.points still includes the old bonus, so start from the catalog base.
             -- No kill/quest pointsAtKill (e.g. customItem). Recompute from originalPoints so
             -- we don't lock in Solo-mode *preview* doubling, and so actual solo gets *2 + label.
             local basePoints = tonumber(row.originalPoints) or tonumber(row.revealPointsBase) or 0

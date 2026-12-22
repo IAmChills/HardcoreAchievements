@@ -349,6 +349,9 @@ end
 local function SetCompletedPoints(row, rec, points)
     rec.points = points
     row.points = points
+    -- The open panel supplies a frame, but totals are calculated from the model.
+    local model = addon.GetAchievementRow and addon.GetAchievementRow(row.id or row.achId)
+    if model then model.points = points end
     if row.Points then
         row.Points:SetText(tostring(points))
     end
@@ -369,20 +372,20 @@ local function UpdateCompletedAchievement(row, rec, name, opts)
     end
     local changed = false
 
-    if opts.solo and not rec.wasSolo then
-        if not IsSoloEligible(row) then
+    if opts.solo ~= nil and opts.solo ~= (rec.wasSolo or false) then
+        if opts.solo and not IsSoloEligible(row) then
             return false, NotSoloEligible(name)
         end
-        rec.wasSolo = true
+        rec.wasSolo = opts.solo
         if row.Sub then
-            row.Sub:SetText(AUCTION_TIME_LEFT0 .. "\n" .. addon.ClassColor() .. "Solo|r")
+            row.Sub:SetText(AUCTION_TIME_LEFT0 .. (opts.solo and ("\n" .. addon.ClassColor() .. "Solo|r") or ""))
         end
-        if not opts.points then
-            SetCompletedPoints(row, rec, addon.ComputeCompletionPoints(row, nil, true, rec))
+        if opts.points == nil then
+            SetCompletedPoints(row, rec, addon.ComputeCompletionPoints(row, nil, opts.solo, rec, true))
         end
         changed = true
     end
-    if opts.points and opts.points ~= rec.points then
+    if opts.points ~= nil and opts.points ~= rec.points then
         SetCompletedPoints(row, rec, opts.points)
         changed = true
     end

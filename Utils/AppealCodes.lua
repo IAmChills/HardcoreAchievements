@@ -61,7 +61,9 @@ local OP_OPTIONS = {
 local OPTION_PARSERS = {
     p = { "points", function(v) return ParseUInt(v, 0, 100000) end },
     l = { "level", function(v) return ParseUInt(v, 1, 255) end },
-    s = { "solo", function(v) return v == "1" or nil end },
+    s = { "solo", function(v)
+        if v == "0" or v == "1" then return v == "1" end
+    end },
     d = { "date", ParseDate },
     n = { "winnerName", function(v) return #v <= 48 and (v:match("^%S+$") or v:match("^%S+ %S+$")) and not v:find("[%c,;=]") and v or nil end },
     g = { "winnerGUID", function(v) return IsPlayerGUID(v) and v or nil end },
