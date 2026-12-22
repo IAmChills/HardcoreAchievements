@@ -343,6 +343,29 @@ local Dungeons = {
     bossOrder = {258905, 258924, 260042, 269586, 263886, 260274, 264177, 264172, 260468}
   },
 
+  -- Razorfen Downs (Both, Level 35-45)
+  {
+    achId = "RFD",
+    title = DUNGEON_FLOOR_RAZORFENDOWNS1,
+    tooltip = "Defeat the bosses of " .. ClassColor .. ""..DUNGEON_FLOOR_RAZORFENDOWNS1.."|r at level 39 or lower upon entering the dungeon",
+    icon = 236400,
+    level = 39,
+    points = 10,
+    staticPoints = false,
+    requiredMapId = 129,
+    requiredKills = {
+      [7355] = 1,  -- Tuten'kash
+      [7357] = 1,  -- Mordresh Fire Eye
+      [8567] = 1,  -- Glutton
+      [7358] = 1,  -- Amnennar the Coldbringer
+    },
+    extraCreditKills = {
+      [7354] = 1,  -- Ragglesnout (rare)
+      [7356] = 1,  -- Plaguemaw the Rotting (Summoned)
+    },
+    bossOrder = {7355, 7357, 8567, 7358, 7354, 7356}
+  },
+
   -- Scarlet Monastery (Both, Level 28-38)
   {
     achId = "SM",
@@ -369,29 +392,6 @@ local Dungeons = {
       [6489] = 1,  -- Ironspine (rare)
     },
     bossOrder = {3983, 4543, 3974, 6487, 3975, 4542, 3976, 3977, 6490, 6488, 6489}
-  },
-
-  -- Razorfen Downs (Both, Level 35-45)
-  {
-    achId = "RFD",
-    title = DUNGEON_FLOOR_RAZORFENDOWNS1,
-    tooltip = "Defeat the bosses of " .. ClassColor .. ""..DUNGEON_FLOOR_RAZORFENDOWNS1.."|r at level 39 or lower upon entering the dungeon",
-    icon = 236400,
-    level = 39,
-    points = 10,
-    staticPoints = false,
-    requiredMapId = 129,
-    requiredKills = {
-      [7355] = 1,  -- Tuten'kash
-      [7357] = 1,  -- Mordresh Fire Eye
-      [8567] = 1,  -- Glutton
-      [7358] = 1,  -- Amnennar the Coldbringer
-    },
-    extraCreditKills = {
-      [7354] = 1,  -- Ragglesnout (rare)
-      [7356] = 1,  -- Plaguemaw the Rotting (Summoned)
-    },
-    bossOrder = {7355, 7357, 8567, 7358, 7354, 7356}
   },
 
   -- Krol'dok Stronghold (Level 40-45)
@@ -503,10 +503,10 @@ local Dungeons = {
     title = "Alcaz Prison",
     tooltip = "Defeat the bosses of " .. ClassColor .. "Alcaz Prison|r at level 52 or lower upon entering the dungeon",
     icon = 236234,
-    level = 52,
+    level = 51,
     points = 10,
     staticPoints = false,
-    requiredMapId = 000,
+    requiredMapId = 2994,
     requiredKills = {
       [255391] = 1, -- Overseer Wrex
       [256236] = 1, -- The Questioner
