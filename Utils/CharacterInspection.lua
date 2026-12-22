@@ -1,18 +1,5 @@
--- CharacterInspection.lua
--- Handles character inspection with achievement data sharing
--- Integrates with HardcoreAchievements to show other players' achievements
---
--- How it works:
--- 1. When you inspect another player, a new "Achievements" tab appears on their inspection frame
--- 2. Clicking the tab sends a whisper request to the target player asking for their achievement data
--- 3. If they have the HardcoreAchievements addon, they respond with serialized achievement data
--- 4. The data is displayed in the same format as your own achievements panel
--- 5. Data is cached for 5 minutes to avoid repeated requests
---
--- Communication Protocol:
--- - HCA_Inspect: Request for achievement data
--- - HCA_InspectResp: Response indicating if addon is available
--- - HCA_InspectData: Actual achievement data transmission
+-- Inspect achievements on demand. Replies contain completion records; titles, icons
+-- and secret placeholders come from the viewer's catalog.
 
 local AceComm = LibStub("AceComm-3.0")
 local LibSerialize = LibStub("LibSerialize")
@@ -23,52 +10,38 @@ local INSPECTION_RESPONSE_PREFIX = "HCA_InspectResp" -- AceComm prefix for inspe
 local INSPECTION_DATA_PREFIX = "HCA_InspectData" -- AceComm prefix for achievement data
 
 local addonName, addon = ...
-local UnitLevel = UnitLevel
-local UnitName = UnitName
+local isForever = addon.IsForeverClient()
 local UnitIsPlayer = UnitIsPlayer
 local UnitIsUnit = UnitIsUnit
 local CreateFrame = CreateFrame
 local C_Timer = C_Timer
-local GetLocale = GetLocale
-local date = date
-local time = time
 local wipe = wipe
 local hooksecurefunc = hooksecurefunc
 local IsShiftKeyDown = IsShiftKeyDown
-local ChatEdit_GetActiveWindow = ChatEdit_GetActiveWindow
-local ShowAchievementTooltip = (addon and addon.ShowAchievementTooltip)
-local GetAchievementBracket = (addon and addon.GetAchievementBracket)
-local table_insert = table.insert
-local table_sort = table.sort
-local table_concat = table.concat
+local GetChatEditBox = (ChatFrameUtil and ChatFrameUtil.GetActiveWindow) or ChatEdit_GetActiveWindow
 local string_format = string.format
 
 -- Cache for inspection data to avoid repeated requests
 local inspectionCache = {}
 local CACHE_DURATION = 300 -- 5 minutes
 
--- Current inspection target
-local currentInspectionTarget = nil
-local inspectionFrame = nil
 local inspectionAchievementPanel = nil
-local inspectionAchievementTab = nil  -- tab button reference for ShowInspectionAchievementTab / hook
-local achievementDefinitionCache = {}
-local panelIndexed = false
-local HANDSHAKE_TIMEOUT = 3
-local DATA_TIMEOUT = 20
-local handshakeTimer = nil
-local handshakeTarget = nil
-local dataTimer = nil
-local dataTarget = nil
+local inspectionAchievementTab = nil
+local pendingRequest
+local requestSerial = 0
+local HANDSHAKE_TIMEOUT = 6
+local DATA_TIMEOUT = 30
+local ROW_HEIGHT = 42
 
-local function NormalizeAchievementId(achId)
-    if achId == nil then
-        return nil
-    end
-    if type(achId) == "number" then
-        return tostring(achId)
-    end
-    return achId
+-- Inspect can originate from a party frame or a mouseover, not necessarily "target".
+-- GetUnitName includes Forever surnames and, on Classic, a remote realm. Match AceComm's sender.
+local function GetInspectedPlayer()
+    local unit = InspectFrame.GetInspectUnit and InspectFrame:GetInspectUnit() or InspectFrame.unit
+    if not unit or not UnitIsPlayer(unit) or UnitIsUnit(unit, "player") then return end
+    local name = GetUnitName(unit, true)
+    local guid = UnitGUID(unit)
+    if addon.IsSecretValue(name) or addon.IsSecretValue(guid) or not name or name == "" or not guid then return end
+    return Ambiguate(name, "none"), guid
 end
 
 local function SerializeInspectionPayload(payload)
@@ -77,415 +50,82 @@ local function SerializeInspectionPayload(payload)
     return compressed and LibDeflate:EncodeForWoWAddonChannel(compressed)
 end
 
-local function DeserializeInspectionPayload(message)
-    if not LibDeflate then
-        return false, nil
-    end
-
+local function DecodeInspectionPayload(message)
     local decoded = LibDeflate:DecodeForWoWAddonChannel(message)
     local decompressed = decoded and LibDeflate:DecompressDeflate(decoded)
-    if not decompressed then
-        return false, nil
-    end
-
+    if not decompressed then return false end
     return LibSerialize:Deserialize(decompressed)
 end
 
-local function InspectStripColorCodes(text)
-    if not text or type(text) ~= "string" then return text end
-    return text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-end
-
-local function InspectHasVisibleText(value)
-    if type(value) ~= "string" then
-        return false
-    end
-    return value:match("%S") ~= nil
-end
-
-local function UpdateInspectionRowTextLayout(row)
-    if not row or not row.Icon or not row.Title or not row.Sub then
-        return
-    end
-
-    local hasSubText = InspectHasVisibleText(row.Sub:GetText())
-
-    row.Title:ClearAllPoints()
-    row.Sub:ClearAllPoints()
-    if row.TitleShadow then
-        row.TitleShadow:ClearAllPoints()
-    end
-
-    if hasSubText then
-        local text = row.Sub:GetText()
-        local extraLines = 0
-        if text and text ~= "" then
-            local _, newlines = text:gsub("\n", "")
-            extraLines = math.max(0, newlines)
-        end
-        local yOffset = 11 + (extraLines * 5)
-        row.Title:SetPoint("TOPLEFT", row.Icon, "RIGHT", 8, yOffset)
-        row.Sub:SetPoint("TOPLEFT", row.Title, "BOTTOMLEFT", 0, -1)
-        row.Sub:Show()
-    else
-        row.Title:SetPoint("LEFT", row.Icon, "RIGHT", 8, 0)
-        row.Sub:SetPoint("TOPLEFT", row.Title, "BOTTOMLEFT", 0, -2)
-        row.Sub:Hide()
-    end
-
-    if row.TitleShadow then
-        row.TitleShadow:SetPoint("LEFT", row.Title, "LEFT", 1, -1)
-    end
-end
-
-local function HookInspectionRowSubTextUpdates(row)
-    if not row or not row.Sub or row.Sub._hcaSetTextWrapped then
-        return
-    end
-
-    local fontString = row.Sub
-    local originalSetText = fontString.SetText
-    local originalSetFormattedText = fontString.SetFormattedText
-
-    fontString.SetText = function(self, text, ...)
-        originalSetText(self, text, ...)
-        UpdateInspectionRowTextLayout(row)
-    end
-
-    fontString.SetFormattedText = function(self, ...)
-        originalSetFormattedText(self, ...)
-        UpdateInspectionRowTextLayout(row)
-    end
-
-    fontString._hcaSetTextWrapped = true
-end
-
-local function IsInspectionRowOutleveled(row)
-    if not row or row.completed then return false end
-    if not row.maxLevel then return false end
-    local lvl = UnitLevel("player") or 1
-    return lvl > row.maxLevel
-end
-
-local function FormatInspectionTimestamp(timestamp)
-    if not timestamp then return "" end
-    local dateInfo = date("*t", timestamp)
-    if not dateInfo then return "" end
-
-    local locale = GetLocale and GetLocale() or "enUS"
-    if locale == "enUS" then
-        return string_format("%02d/%02d/%02d",
-            dateInfo.month,
-            dateInfo.day,
-            dateInfo.year % 100)
-    else
-        return string_format("%02d/%02d/%02d",
-            dateInfo.day,
-            dateInfo.month,
-            dateInfo.year % 100)
-    end
-end
-
-local function UpdateInspectionPointsDisplay(row)
-    if not row or not row.PointsFrame then return end
-
-    local isOutleveled = IsInspectionRowOutleveled(row)
-
-    if row.PointsFrame.Texture then
-        if row.completed then
-            row.PointsFrame.Texture:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\ring_gold.png")
-        elseif isOutleveled then
-            row.PointsFrame.Texture:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\ring_failed.png")
-        else
-            row.PointsFrame.Texture:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\ring_disabled.png")
-        end
-        row.PointsFrame.Texture:SetAlpha(1)
-    end
-
-    if row.Points then
-        if row.completed or isOutleveled then
-            row.Points:SetAlpha(0)
-        else
-            row.Points:SetAlpha(1)
-        end
-    end
-
-    if row.PointsFrame.Checkmark then
-        if row.completed then
-            row.PointsFrame.Checkmark:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\ReadyCheck-Ready.png")
-            row.PointsFrame.Checkmark:Show()
-        elseif isOutleveled then
-            row.PointsFrame.Checkmark:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\ReadyCheck-NotReady.png")
-            row.PointsFrame.Checkmark:Show()
-        else
-            row.PointsFrame.Checkmark:Hide()
-        end
-    end
-
-    if row.IconOverlay then
-        if isOutleveled then
-            row.IconOverlay:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\ReadyCheck-NotReady.png")
-            row.IconOverlay:Show()
-        else
-            row.IconOverlay:Hide()
-        end
-    end
-
-    if row.IconFrameGold and row.IconFrame then
-        if row.completed then
-            row.IconFrameGold:Show()
-            row.IconFrame:Hide()
-        else
-            row.IconFrameGold:Hide()
-            row.IconFrame:Show()
-        end
-    end
-
-    if row.Title then
-        if row.completed then
-            row.Title:SetTextColor(1, 0.82, 0)
-        elseif isOutleveled then
-            row.Title:SetTextColor(0.957, 0.263, 0.212)
-        else
-            row.Title:SetTextColor(1, 1, 1)
-        end
-    end
-
-    if row.Sub then
-        if row.completed then
-            row.Sub:SetTextColor(1, 1, 1)
-        else
-            row.Sub:SetTextColor(0.5, 0.5, 0.5)
-        end
-    end
-
-    if row.Icon and row.Icon.SetDesaturated then
-        -- Completed achievements are full color; failed/outleveled should remain desaturated
-        if row.completed then
-            row.Icon:SetDesaturated(false)
-        else
-            row.Icon:SetDesaturated(true)
-        end
-    end
-
-    if row.Background then
-        if row.completed then
-            row.Background:SetVertexColor(0.1, 1.0, 0.1)
-        elseif isOutleveled then
-            row.Background:SetVertexColor(1.0, 0.1, 0.1)
-        else
-            row.Background:SetVertexColor(1, 1, 1)
-        end
-        row.Background:SetAlpha(1)
-    end
-
-    if row.Border then
-        if row.completed then
-            row.Border:SetVertexColor(0.6, 0.9, 0.6)
-        elseif isOutleveled then
-            row.Border:SetVertexColor(0.957, 0.263, 0.212)
-        else
-            row.Border:SetVertexColor(0.8, 0.8, 0.8)
-        end
-        row.Border:SetAlpha(0.5)
-    end
-    
-    if row.TS then
-        if row.completed then
-            row.TS:SetTextColor(1, 1, 1)
-        elseif isOutleveled then
-            row.TS:SetTextColor(0.957, 0.263, 0.212)
-        else
-            row.TS:SetTextColor(1, 1, 1)
-        end
-    end
+-- Requests and acknowledgements carry just the request ID. Only the data needs compression.
+local function SendInspectionMessage(prefix, targetName, message)
+    if not message or addon.IsForeverChatRestricted() then return false end
+    return pcall(AceComm.SendCommMessage, AceComm, prefix, message, "WHISPER", targetName)
 end
 
 local function ClearInspectionAchievementRows(statusText, statusColor)
-    if not inspectionAchievementPanel or not inspectionAchievementPanel.achievements then return end
-
-    for _, row in ipairs(inspectionAchievementPanel.achievements) do
-        if row and row:IsObjectType("Frame") then
-            if row.Border then row.Border:Hide() end
-            if row.Background then row.Background:Hide() end
-            row:Hide()
-            row:SetParent(nil)
-        end
+    local panel = inspectionAchievementPanel
+    for _, row in ipairs(panel.achievements) do
+        if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+        row:Hide()
+        row.highlight:Hide()
     end
+    wipe(panel.achievements)
+    panel.Scroll:SetVerticalScroll(0)
+    panel.Content:SetHeight(panel.Scroll:GetHeight())
+    panel.Scroll:UpdateScrollChildRect()
+    panel.StatusText:SetText(statusText or "")
+    panel.StatusText:SetTextColor(unpack(statusColor or {1, 1, 0}))
+    panel.StatusText:SetShown(statusText ~= nil)
+    panel.TotalPoints:SetText("")
+    panel.CountsText:SetText("")
+end
 
-    wipe(inspectionAchievementPanel.achievements)
+local function CancelInspectionRequest()
+    if pendingRequest and pendingRequest.timer then pendingRequest.timer:Cancel() end
+    pendingRequest = nil
+end
 
-    if inspectionAchievementPanel.Content and inspectionAchievementPanel.Scroll then
-        inspectionAchievementPanel.Content:SetHeight(inspectionAchievementPanel.Scroll:GetHeight() or 0)
-        inspectionAchievementPanel.Scroll:UpdateScrollChildRect()
-    end
+local function StartInspectionTimeout(request, delay, message)
+    if request.timer then request.timer:Cancel() end
+    request.timer = C_Timer.NewTimer(delay, function()
+        if pendingRequest ~= request then return end
+        pendingRequest = nil
+        ClearInspectionAchievementRows(message, {1, 0.5, 0.5})
+    end)
+end
 
-    if inspectionAchievementPanel.StatusText then
-        if statusText then
-            inspectionAchievementPanel.StatusText:SetText(statusText)
-            local r, g, b = 1, 1, 0
-            if type(statusColor) == "table" then
-                r = tonumber(statusColor[1]) or r
-                g = tonumber(statusColor[2]) or g
-                b = tonumber(statusColor[3]) or b
+-- The viewer may not be eligible for the inspected player's class/faction achievements.
+-- Look up original definitions, not the viewer's (possibly hidden) UI rows.
+local catalogById
+local function GetAchievementDefinition(id)
+    local def = (addon.AchievementDefs and addon.AchievementDefs[id])
+        or (addon.GuildFirst_DefById and addon.GuildFirst_DefById[id])
+    if def then return def end
+    if not catalogById then
+        catalogById = {}
+        for _, catalog in ipairs({ addon.CatalogAchievements or {}, addon.Secrets or {} }) do
+            for _, entry in ipairs(catalog) do
+                catalogById[tostring(entry.achId)] = entry
             end
-            inspectionAchievementPanel.StatusText:SetTextColor(r, g, b)
-            inspectionAchievementPanel.StatusText:Show()
-        else
-            inspectionAchievementPanel.StatusText:SetText("")
-            inspectionAchievementPanel.StatusText:Hide()
+        end
+        for _, row in ipairs(addon.GetAchievementRows()) do
+            catalogById[tostring(row.achId or row.id)] = row._def or row
         end
     end
-
-    if inspectionAchievementPanel.TotalPoints then
-        inspectionAchievementPanel.TotalPoints:SetText("0 pts")
-    end
-
-    if inspectionAchievementPanel.CountsText then
-        inspectionAchievementPanel.CountsText:SetText("(0/0)")
-    end
-end
-
-local function CancelInspectionHandshakeTimer()
-    if handshakeTimer and handshakeTimer.Cancel then
-        handshakeTimer:Cancel()
-    end
-    handshakeTimer = nil
-    handshakeTarget = nil
-end
-
-local function CancelInspectionDataTimer()
-    if dataTimer and dataTimer.Cancel then
-        dataTimer:Cancel()
-    end
-    dataTimer = nil
-    dataTarget = nil
-end
-
-local function StartInspectionHandshakeTimer(targetName)
-    CancelInspectionHandshakeTimer()
-    CancelInspectionDataTimer()
-    handshakeTarget = targetName
-    if C_Timer and C_Timer.NewTimer then
-        handshakeTimer = C_Timer.NewTimer(HANDSHAKE_TIMEOUT, function()
-            if currentInspectionTarget == targetName then
-                ClearInspectionAchievementRows("No response from " .. targetName .. ". They may not have Hardcore Achievements installed.", {1, 0.5, 0.5})
-            end
-            CancelInspectionHandshakeTimer()
-        end)
-    end
-end
-
-local function StartInspectionDataTimer(targetName)
-    CancelInspectionDataTimer()
-    dataTarget = targetName
-    if C_Timer and C_Timer.NewTimer then
-        dataTimer = C_Timer.NewTimer(DATA_TIMEOUT, function()
-            if currentInspectionTarget == targetName then
-                ClearInspectionAchievementRows("Timed out receiving achievement data from " .. targetName .. ".", {1, 0.5, 0.5})
-            end
-            CancelInspectionDataTimer()
-        end)
-    end
-end
-
-local function PositionInspectionRowBorder(row)
-    if not row or not inspectionAchievementPanel or not inspectionAchievementPanel.BorderClip then
-        return
-    end
-    if not row.Border then return end
-
-    if not row:IsShown() then
-        row.Border:Hide()
-        if row.Background then
-            row.Background:Hide()
-        end
-        return
-    end
-
-    row.Border:ClearAllPoints()
-    row.Border:SetPoint("TOPLEFT", row, "TOPLEFT", -4, 0)
-    row.Border:SetSize(295, 43)
-    row.Border:Show()
-
-    if row.Background then
-        row.Background:ClearAllPoints()
-        row.Background:SetPoint("TOPLEFT", row, "TOPLEFT", -4, 0)
-        row.Background:SetSize(295, 43)
-        row.Background:Show()
-    end
-end
-
-local function IndexLocalAchievementRows()
-    if panelIndexed then return end
-    if not AchievementPanel or not AchievementPanel.achievements then return end
-
-    for _, row in ipairs(AchievementPanel.achievements) do
-        local id = row.id or row.achId
-        local key = NormalizeAchievementId(id)
-        if key and not achievementDefinitionCache[key] then
-            achievementDefinitionCache[key] = {
-                achId = id,
-                title = row.Title and row.Title.GetText and row.Title:GetText() or (type(id) == "string" and id or "Unknown Achievement"),
-                tooltip = row.tooltip or "",
-                icon = row.Icon and row.Icon:GetTexture() or 136116,
-                points = row.originalPoints or row.points or 0,
-                level = row.maxLevel or row.level,
-                zone = row.zone,
-            }
-        end
-    end
-
-    panelIndexed = true
-end
-
-local function GetAchievementDefinition(achId)
-    if not achId then return nil end
-
-    local key = NormalizeAchievementId(achId)
-    if not key then return nil end
-
-    if achievementDefinitionCache[key] then
-        return achievementDefinitionCache[key]
-    end
-
-    IndexLocalAchievementRows()
-    if achievementDefinitionCache[key] then
-        return achievementDefinitionCache[key]
-    end
-
-    if addon and addon.AchievementDefs and addon.AchievementDefs[key] then
-        local def = addon.AchievementDefs[key]
-        achievementDefinitionCache[key] = {
-            achId = def.achId or achId,
-            title = def.title or (type(achId) == "string" and achId or "Unknown Achievement"),
-            tooltip = def.tooltip or "",
-            icon = def.icon or 136116,
-            points = def.points or 0,
-            level = def.level,
-            zone = def.zone or def.mapName,
-            requiredKills = def.requiredKills,
-            bossOrder = def.bossOrder,
-        }
-        return achievementDefinitionCache[key]
-    end
-
-    return nil
+    return catalogById[id]
 end
 
 -- Setup the inspection achievement panel UI
 local function SetupInspectionAchievementPanel()
     if not inspectionAchievementPanel then return end
     
-    -- Title
-    -- inspectionAchievementPanel.Title = inspectionAchievementPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    -- inspectionAchievementPanel.Title:SetPoint("TOP", inspectionAchievementPanel, "TOP", 0, -20)
-    -- inspectionAchievementPanel.Title:SetText(ACHIEVEMENTS)
-    -- inspectionAchievementPanel.Title:SetTextColor(1, 1, 0)
-    
+    inspectionAchievementPanel.achievements = {}
+    inspectionAchievementPanel.rowPool = {}
+
     -- Total points display
     inspectionAchievementPanel.TotalPoints = inspectionAchievementPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    inspectionAchievementPanel.TotalPoints:SetPoint("TOP", inspectionAchievementPanel, "TOP", 5, -30)
+    inspectionAchievementPanel.TotalPoints:SetPoint("TOP", inspectionAchievementPanel, "TOP", 5, isForever and -7 or -30)
     inspectionAchievementPanel.TotalPoints:SetText("0 pts")
     inspectionAchievementPanel.TotalPoints:SetTextColor(0.6, 0.9, 0.6)
     
@@ -503,10 +143,13 @@ local function SetupInspectionAchievementPanel()
     inspectionAchievementPanel.StatusText:SetJustifyV("MIDDLE")
     inspectionAchievementPanel.StatusText:SetWordWrap(true)
     
-    -- Scrollable container
-    inspectionAchievementPanel.Scroll = CreateFrame("ScrollFrame", "$parentScroll", inspectionAchievementPanel, "UIPanelScrollFrameTemplate")
-    inspectionAchievementPanel.Scroll:SetPoint("TOPLEFT", 10, -65)
-    inspectionAchievementPanel.Scroll:SetPoint("BOTTOMRIGHT", -35, 10)
+    -- Forever uses a bare ScrollFrame so the classic slider is never created.
+    local template = not isForever and "UIPanelScrollFrameTemplate" or nil
+    local scroll = CreateFrame("ScrollFrame", "$parentScroll", inspectionAchievementPanel, template)
+    inspectionAchievementPanel.Scroll = scroll
+    scroll:SetPoint("TOPLEFT", 10, isForever and -42 or -65)
+    scroll:SetPoint("BOTTOMRIGHT", isForever and -24 or -35, 10)
+    scroll:EnableMouseWheel(true)
     
     -- Content frame
     inspectionAchievementPanel.Content = CreateFrame("Frame", nil, inspectionAchievementPanel.Scroll)
@@ -518,7 +161,7 @@ local function SetupInspectionAchievementPanel()
     if inspectionAchievementPanel.StatusText then
         inspectionAchievementPanel.StatusText:SetWidth(math.max((inspectionAchievementPanel.Scroll:GetWidth() or 0) - 20, 200))
     end
-    inspectionAchievementPanel.Scroll:SetScript("OnSizeChanged", function(self)
+    inspectionAchievementPanel.Scroll:HookScript("OnSizeChanged", function(self)
         inspectionAchievementPanel.Content:SetWidth(self:GetWidth())
         self:UpdateScrollChildRect()
         if inspectionAchievementPanel.StatusText then
@@ -526,16 +169,17 @@ local function SetupInspectionAchievementPanel()
         end
     end)
     
-    if not inspectionAchievementPanel.BorderClip then
-        inspectionAchievementPanel.BorderClip = CreateFrame("Frame", nil, inspectionAchievementPanel)
-        inspectionAchievementPanel.BorderClip:SetPoint("TOPLEFT", inspectionAchievementPanel.Scroll, "TOPLEFT", -10, 2)
-        inspectionAchievementPanel.BorderClip:SetPoint("BOTTOMRIGHT", inspectionAchievementPanel.Scroll, "BOTTOMRIGHT", 10, -2)
-        inspectionAchievementPanel.BorderClip:SetClipsChildren(true)
+    if isForever then
+        local bar = CreateFrame("EventFrame", nil, inspectionAchievementPanel, "MinimalScrollBar")
+        bar:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 14, -2)
+        bar:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", 14, 2)
+        ScrollUtil.InitScrollFrameWithScrollBar(scroll, bar)
+        scroll:SetPanExtent(ROW_HEIGHT + 2)
+        return
     end
-    
-    -- Mouse wheel support
-    inspectionAchievementPanel.Scroll:EnableMouseWheel(true)
-    inspectionAchievementPanel.Scroll:SetScript("OnMouseWheel", function(self, delta)
+
+    -- Classic Era and TBC use the template's slider and four-piece frame art.
+    scroll:SetScript("OnMouseWheel", function(self, delta)
         local step = 36
         local cur = self:GetVerticalScroll()
         local maxV = self:GetVerticalScrollRange() or 0
@@ -546,7 +190,6 @@ local function SetupInspectionAchievementPanel()
         if sb then sb:SetValue(newV) end
     end)
     
-    -- Background textures (same as main panel)
     local TL = inspectionAchievementPanel:CreateTexture(nil, "BACKGROUND", nil, 0)
     TL:SetTexture("Interface\\PaperDollInfoFrame\\UI-Character-General-TopLeft")
     TL:SetPoint("TOPLEFT", -13, 13)
@@ -570,85 +213,98 @@ local function SetupInspectionAchievementPanel()
     BR:SetPoint("LEFT", TR, "LEFT", 0, 0)
     BR:SetPoint("BOTTOMRIGHT", inspectionAchievementPanel, "BOTTOMRIGHT", 32, -75)
     
-    -- Initialize achievements array
-    inspectionAchievementPanel.achievements = {}
 end
 
--- Request achievement data from target player
-local function RequestAchievementData(targetName)
-    if not targetName then return end
-    
-    currentInspectionTarget = targetName
-    
-    -- Check cache first
-    local cacheKey = targetName
-    local cachedData = inspectionCache[cacheKey]
-    if cachedData and (time() - cachedData.timestamp) < CACHE_DURATION then
-        CancelInspectionHandshakeTimer()
-        CancelInspectionDataTimer()
-        addon.DisplayAchievementData(cachedData.data)
+local function OnInspectionAchievementPanelShow()
+    CancelInspectionRequest()
+    local name, guid = GetInspectedPlayer()
+    inspectionAchievementPanel.guid = guid
+    if not name then
+        ClearInspectionAchievementRows("Unable to identify the inspected player.")
         return
     end
-    
-    -- Show loading state
-    ClearInspectionAchievementRows("Checking for HardcoreAchievements addon on " .. targetName .. "...", {1, 1, 0})
-    StartInspectionHandshakeTimer(targetName)
-    
-    -- Send request
-    local requestPayload = {
-        type = "achievement_request",
-        timestamp = time(),
-        requester = UnitName("player")
-    }
-    
-    local serializedRequest = SerializeInspectionPayload(requestPayload)
-    if serializedRequest then
-        AceComm:SendCommMessage(INSPECTION_COMM_PREFIX, serializedRequest, "WHISPER", targetName)
+    local now = GetTime()
+    for key, entry in pairs(inspectionCache) do
+        if now >= entry.expires then inspectionCache[key] = nil end
+    end
+    if inspectionCache[guid] then
+        addon.DisplayAchievementData(inspectionCache[guid].data, name)
+        return
+    end
+    if addon.IsForeverChatRestricted() then
+        ClearInspectionAchievementRows("Addon whispers are restricted. Try again when chat is available.")
+        return
+    end
+    ClearInspectionAchievementRows("Checking for Hardcore Achievements on " .. name .. "...")
+    requestSerial = requestSerial + 1
+    pendingRequest = { name = name, guid = guid, id = tostring(requestSerial) }
+    StartInspectionTimeout(pendingRequest, HANDSHAKE_TIMEOUT,
+        "No response from " .. name .. ". They may not have Hardcore Achievements.")
+    if not SendInspectionMessage(INSPECTION_COMM_PREFIX, name, pendingRequest.id) then
+        CancelInspectionRequest()
+        ClearInspectionAchievementRows("Could not send an achievement request to " .. name .. ".")
     end
 end
 
--- Called when our achievement panel is shown (request data for inspected player)
-local function OnInspectionAchievementPanelShow()
-    if not inspectionAchievementPanel then return end
-    local targetName = currentInspectionTarget
-    if not targetName and UnitIsPlayer("target") and not UnitIsUnit("target", "player") then
-        targetName = UnitName("target")
+local function SelectInspectionSideTab()
+    for _, tab in ipairs(InspectFrame.ModeTabs.Tabs) do
+        tab:SetChecked(false)
     end
-    if targetName then
-        RequestAchievementData(targetName)
-    end
+    inspectionAchievementTab:SetChecked(true)
 end
 
--- Same logic as HardcoreAchievements ShowAchievementTab: deselect all tabs, select ours, hide other subframes, show our panel
 local function ShowInspectionAchievementTab()
-    if not InspectFrame or not inspectionAchievementPanel or not inspectionAchievementTab then return end
-    if SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB then
-        PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+    if isForever then
+        SelectInspectionSideTab()
+        -- The Guild tab reserves a footer. Use the same inset height as Character and PvP.
+        ButtonFrameTemplate_HideButtonBar(InspectFrame)
     else
-        PlaySound("igCharacterInfoTab")
-    end
-    for i = 1, InspectFrame.numTabs do
-        local t = _G["InspectFrameTab" .. i]
-        if t then
-            PanelTemplates_DeselectTab(t)
+        PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+        for i = 1, InspectFrame.numTabs do
+            local tab = _G["InspectFrameTab" .. i]
+            if tab then PanelTemplates_DeselectTab(tab) end
         end
+        PanelTemplates_SelectTab(inspectionAchievementTab)
     end
-    PanelTemplates_SelectTab(inspectionAchievementTab)
-    -- Hide Blizzard inspect subframes manually (same as Hardcore hiding PaperDollFrame, HonorFrame, etc.)
-    if InspectPaperDollFrame and InspectPaperDollFrame.Hide then InspectPaperDollFrame:Hide() end
-    if InspectPVPFrame       and InspectPVPFrame.Hide       then InspectPVPFrame:Hide()       end
-    if InspectTalentFrame    and InspectTalentFrame.Hide    then InspectTalentFrame:Hide()    end
-    if InspectGuildFrame     and InspectGuildFrame.Hide     then InspectGuildFrame:Hide()     end
-    if InspectHonorFrame     and InspectHonorFrame.Hide     then InspectHonorFrame:Hide()     end
+    -- Leave Blizzard's selected ID pointing to a real subframe for InspectSwitchTabs.
+    for _, name in ipairs(INSPECTFRAME_SUBFRAMES) do
+        if _G[name] then _G[name]:Hide() end
+    end
     inspectionAchievementPanel:Show()
 end
 
--- Setup the achievement tab exactly like HardcoreAchievements.lua (bottom tab only, no vertical mode, no drag)
-local function SetupInspectionTab()
-    if not InspectFrame or inspectionAchievementPanel then return end
+local function SetupInspectionSideTab(tabName)
+    local strip = InspectFrame.ModeTabs
+    local tab = CreateFrame("Frame", tabName, strip, "InspectFrameModeSideTabTemplate")
+    inspectionAchievementTab = tab
+    tab.tooltipText = ACHIEVEMENTS
+    tab.Icon:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\HardcoreAchievementsTab.png")
+    tab:SetChecked(false)
+    tab:SetCustomOnMouseUpHandler(function(_, button, inside)
+        if button == "LeftButton" and inside then ShowInspectionAchievementTab() end
+    end)
 
+    -- Guild visibility is set after INSPECT_READY, sometimes with Inspect already open.
+    local function Layout()
+        local last
+        for _, nativeTab in ipairs(strip.Tabs) do
+            if nativeTab:IsShown() then last = nativeTab end
+        end
+        tab:ClearAllPoints()
+        tab:SetPoint("TOPLEFT", last or strip, last and "BOTTOMLEFT" or "TOPLEFT")
+        if inspectionAchievementPanel:IsShown() then
+            SelectInspectionSideTab()
+            local _, guid = GetInspectedPlayer()
+            if guid ~= inspectionAchievementPanel.guid then OnInspectionAchievementPanelShow() end
+        end
+    end
+    hooksecurefunc(InspectFrame, "UpdateTabs", Layout)
+    InspectFrame:HookScript("OnShow", Layout)
+    Layout()
+end
+
+local function SetupInspectionBottomTab(tabName)
     local tabID = InspectFrame.numTabs + 1
-    local tabName = (addonName or "HardcoreAchievements") .. "InspectAchievementTab"
     inspectionAchievementTab = addon.CreatePanelTab(tabName, InspectFrame, ACHIEVEMENTS)
     -- PanelTemplates_* looks up tabs as _G[InspectFrame:GetName().."Tab"..i] (e.g. InspectFrameTab3), not by our unique global name.
     _G["InspectFrameTab" .. tabID] = inspectionAchievementTab
@@ -660,389 +316,158 @@ local function SetupInspectionTab()
     PanelTemplates_SetNumTabs(InspectFrame, tabID)
 
     inspectionAchievementTab:SetScript("OnClick", ShowInspectionAchievementTab)
+end
 
-    -- Create achievement panel (hidden until tab is clicked)
+local function SetupInspectionTab()
+    if not InspectFrame or inspectionAchievementPanel then return end
     inspectionAchievementPanel = CreateFrame("Frame", "InspectAchievementPanel", InspectFrame)
     inspectionAchievementPanel:Hide()
     inspectionAchievementPanel:EnableMouse(true)
-    inspectionAchievementPanel:SetAllPoints(InspectFrame)
+    inspectionAchievementPanel:SetAllPoints(isForever and (InspectFrame.Inset or InspectFrameInset) or InspectFrame)
     inspectionAchievementPanel:SetScript("OnShow", OnInspectionAchievementPanelShow)
+    inspectionAchievementPanel:SetScript("OnHide", CancelInspectionRequest)
     SetupInspectionAchievementPanel()
 
-    -- When another tab is clicked, hide our panel and deselect our tab (InspectSwitchTabs is only called for Blizzard tabs; our tab uses its own OnClick)
-    if InspectSwitchTabs then
-        hooksecurefunc("InspectSwitchTabs", function()
-            if inspectionAchievementPanel and inspectionAchievementPanel:IsShown() then
-                inspectionAchievementPanel:Hide()
-                PanelTemplates_DeselectTab(inspectionAchievementTab)
-            end
-        end)
+    local tabName = addonName .. "InspectAchievementTab"
+    if isForever then
+        SetupInspectionSideTab(tabName)
+    else
+        SetupInspectionBottomTab(tabName)
     end
 
-    -- Start with tab 1 selected and our panel hidden (no bleed)
-    PanelTemplates_SetTab(InspectFrame, 1)
-    inspectionAchievementPanel:Hide()
+    local function CloseAchievements()
+        if not inspectionAchievementPanel:IsShown() then return end
+        inspectionAchievementPanel:Hide()
+        if isForever then
+            inspectionAchievementTab:SetChecked(false)
+        else
+            PanelTemplates_DeselectTab(inspectionAchievementTab)
+        end
+    end
+    hooksecurefunc("InspectSwitchTabs", CloseAchievements)
+    InspectFrame:HookScript("OnHide", CloseAchievements)
 end
 
--- Handle incoming inspection requests
-local function OnInspectionRequest(prefix, message, distribution, sender)
-    if prefix ~= INSPECTION_COMM_PREFIX then return end
-    
-    local success, payload = DeserializeInspectionPayload(message)
-    if not success or not payload or payload.type ~= "achievement_request" then return end
-    
-    -- Send response indicating we have the addon
-    local responsePayload = {
-        type = "achievement_response",
-        timestamp = time(),
-        hasAddon = true,
-        requester = payload.requester
-    }
-    
-    local serializedResponse = SerializeInspectionPayload(responsePayload)
-    if serializedResponse then
-        AceComm:SendCommMessage(INSPECTION_RESPONSE_PREFIX, serializedResponse, "WHISPER", sender)
-    end
-    
-    -- Send achievement data
-    addon.SendAchievementData(sender)
-end
-
--- Handle incoming inspection responses
-local function OnInspectionResponse(prefix, message, distribution, sender)
-    if prefix ~= INSPECTION_RESPONSE_PREFIX then return end
-    
-    local success, payload = DeserializeInspectionPayload(message)
-    if not success or not payload or payload.type ~= "achievement_response" then return end
-    if payload.requester and payload.requester ~= UnitName("player") then return end
-    if sender ~= currentInspectionTarget then return end
-    
-    local wasPending = (handshakeTarget == sender)
-    if wasPending then
-        CancelInspectionHandshakeTimer()
-    end
-    
-    if not payload.hasAddon then
-        -- Target doesn't have the addon
-        ClearInspectionAchievementRows("Target player does not have the HardcoreAchievements addon installed.", {1, 0.5, 0.5})
-        return
-    end
-
-    if wasPending then
-        ClearInspectionAchievementRows("Receiving achievement data from " .. sender .. "...", {0.6, 0.9, 0.6})
-        StartInspectionDataTimer(sender)
-    end
-    -- If they have the addon, we'll receive the data via OnInspectionData
-end
-
--- Handle incoming achievement data
-local function OnInspectionData(prefix, message, distribution, sender)
-    if prefix ~= INSPECTION_DATA_PREFIX then return end
-    
-    local success, payload = DeserializeInspectionPayload(message)
-    if not success or not payload or payload.type ~= "achievement_data" then return end
-    
-    if sender == currentInspectionTarget then
-        CancelInspectionHandshakeTimer()
-        CancelInspectionDataTimer()
-    end
-    
-    -- Cache the data
-    local cacheKey = sender
-    inspectionCache[cacheKey] = {
-        data = payload.data,
-        timestamp = time()
-    }
-    
-    -- Display the data
-    addon.DisplayAchievementData(payload.data)
-end
-
--- Send achievement data to requester
-local function SendAchievementData(targetName)
-    if not targetName then return end
-    
-    -- Get our achievement data
-    local _, charDB
-    if addon and addon.GetCharDB then _, charDB = addon.GetCharDB() end
-    if not charDB or not charDB.achievements then
-        return
-    end
-    
-    -- Prepare data for transmission
-    local completedAchievements = {}
-    local totalCount = 0
-    local completedCount = 0
-    local totalPoints = 0
-    
-    local achievements = charDB.achievements or {}
-    for achId, achievement in pairs(achievements) do
-        totalCount = totalCount + 1
-        if achievement.completed then
-            completedCount = completedCount + 1
-            local key = NormalizeAchievementId(achId)
-            local definition = GetAchievementDefinition(achId)
-            local points = achievement.points or (definition and definition.points) or 0
-            totalPoints = totalPoints + (tonumber(points) or 0)
-            
-            completedAchievements[key] = {
-                completed = true,
-                completedAt = achievement.completedAt,
-                points = points,
-                level = achievement.level,
-                wasSolo = achievement.wasSolo,
-                sfMod = achievement.SFMod,
-                notes = achievement.notes,
+-- Use the same eligible rows and totals as the character panel and leaderboard.
+-- Saved records alone include failed/obsolete entries and omit unattempted achievements.
+local function SendAchievementData(targetName, requestId)
+    local _, charDB = addon.GetCharDB()
+    local records = charDB and charDB.achievements or {}
+    local stats = addon.GetCachedAchievementStats()
+    local completed = {}
+    for _, row in ipairs(addon.GetAchievementRows()) do
+        local id = row.id or row.achId
+        local def = row._def or row.def
+        if id and row.completed and not (def and def.excludeFromCount) then
+            local key = tostring(id)
+            local record = records[key] or {}
+            completed[key] = {
+                completedAt = record.completedAt,
+                points = row.points or record.points, level = record.level, wasSolo = record.wasSolo,
             }
         end
     end
-    
-    local achievementData = {
-        meta = charDB.meta or {},
-        completed = completedAchievements,
-        totalPoints = totalPoints,
-        completedCount = completedCount,
-        totalCount = totalCount,
-        version = 2,
-    }
-    
-    -- Send the data
-    local dataPayload = {
-        type = "achievement_data",
-        timestamp = time(),
-        data = achievementData
-    }
-    
-    local serializedData = SerializeInspectionPayload(dataPayload)
-    if serializedData then
-        AceComm:SendCommMessage(INSPECTION_DATA_PREFIX, serializedData, "WHISPER", targetName)
+    local message = SerializeInspectionPayload({
+        requestId = requestId, completed = completed, totalPoints = stats.points,
+        completedCount = stats.completed, totalCount = stats.total,
+    })
+    SendInspectionMessage(INSPECTION_DATA_PREFIX, targetName, message)
+end
+
+local function OnInspectionRequest(_, requestId, distribution, sender)
+    if distribution ~= "WHISPER" or addon.IsForeverChatRestricted() or not sender or sender == "" then return end
+    if not requestId:match("^%d+$") then return end
+    if SendInspectionMessage(INSPECTION_RESPONSE_PREFIX, sender, requestId) then
+        SendAchievementData(sender, requestId)
     end
 end
 
--- Display achievement data in the inspection panel
-local function DisplayAchievementData(data)
-    if not inspectionAchievementPanel or not data then return end
-    
-    inspectionAchievementPanel.achievements = inspectionAchievementPanel.achievements or {}
-    
-    -- Clear existing achievements
-    ClearInspectionAchievementRows()
-    
-    -- Normalize incoming payload
-    local completedMap = {}
-    if type(data.completed) == "table" then
-        completedMap = data.completed
-    end
-    
-    -- Compute total points (fall back to provided totalPoints if available)
-    local totalPoints = tonumber(data.totalPoints) or 0
-    if totalPoints == 0 then
-        for _, achievementData in pairs(completedMap) do
-            totalPoints = totalPoints + (tonumber(achievementData.points) or 0)
+-- Data can arrive before the acknowledgement. Both must match the active inspection.
+local function OnInspectionReply(prefix, message, distribution, sender)
+    local request = pendingRequest
+    if not request or distribution ~= "WHISPER" or addon.IsForeverChatRestricted() or sender ~= request.name then return end
+    local name, guid = GetInspectedPlayer()
+    if guid ~= request.guid or name ~= sender or not inspectionAchievementPanel:IsVisible() then return end
+    if prefix == INSPECTION_RESPONSE_PREFIX then
+        if message == request.id and not request.receiving then
+            request.receiving = true
+            ClearInspectionAchievementRows("Receiving achievement data from " .. sender .. "...", {0.6, 0.9, 0.6})
+            StartInspectionTimeout(request, DATA_TIMEOUT, "Timed out receiving achievement data from " .. sender .. ".")
         end
-    end
-    if inspectionAchievementPanel.TotalPoints then
-        inspectionAchievementPanel.TotalPoints:SetText(string_format("%d pts", totalPoints))
-    end
-    
-    local createdRows = 0
-    for achId, achievementData in pairs(completedMap) do
-        local definition = GetAchievementDefinition(achId)
-        local title = (definition and definition.title) or tostring(achId)
-        local tooltip = (definition and definition.tooltip) or ""
-        local icon = (definition and definition.icon) or 136116
-        local definitionLevel = nil
-        if definition then
-            if definition.level then
-                definitionLevel = tonumber(definition.level)
-            end
-            if not definitionLevel and definition.maxLevel then
-                definitionLevel = tonumber(definition.maxLevel)
-            end
-        end
-        local points = achievementData.points or (definition and definition.points) or 0
-        
-        local inspectionRow = addon.CreateInspectionAchievementRow(
-            inspectionAchievementPanel.Content,
-            achId,
-            title,
-            tooltip,
-            icon,
-            definitionLevel,
-            points,
-            achievementData,
-            definition
-        )
-        
-        createdRows = createdRows + 1
-        table_insert(inspectionAchievementPanel.achievements, inspectionRow)
-    end
-
-    local completedCount = tonumber(data.completedCount) or createdRows
-    local totalCount = tonumber(data.totalCount) or math.max(completedCount, createdRows)
-    if inspectionAchievementPanel.CountsText then
-        inspectionAchievementPanel.CountsText:SetText(string_format("(%d/%d)", completedCount or 0, totalCount or 0))
-    end
-    
-    if createdRows == 0 then
-        if inspectionAchievementPanel.StatusText then
-            inspectionAchievementPanel.StatusText:SetText("No completed achievements to display yet.")
-            inspectionAchievementPanel.StatusText:SetTextColor(0.9, 0.9, 0.9)
-            inspectionAchievementPanel.StatusText:Show()
-        end
-        inspectionAchievementPanel.Content:SetHeight(inspectionAchievementPanel.Scroll:GetHeight() or 0)
-        inspectionAchievementPanel.Scroll:UpdateScrollChildRect()
         return
     end
-    
-    if inspectionAchievementPanel.StatusText then
-        inspectionAchievementPanel.StatusText:SetText("")
-    end
-    
-    -- Sort and position rows
-    addon.SortInspectionAchievementRows()
+    local ok, success, data = pcall(DecodeInspectionPayload, message)
+    if not ok or not success or type(data) ~= "table" or data.requestId ~= request.id then return end
+    if type(data.completed) ~= "table" or type(data.totalPoints) ~= "number"
+        or type(data.completedCount) ~= "number" or type(data.totalCount) ~= "number" then return end
+    CancelInspectionRequest()
+    inspectionCache[guid] = { data = data, expires = GetTime() + CACHE_DURATION }
+    addon.DisplayAchievementData(data, name)
 end
 
--- Create an achievement row for inspection display
-local function CreateInspectionAchievementRow(parent, achId, title, tooltip, icon, level, points, achievementData, definition)
-    local index = (#inspectionAchievementPanel.achievements) + 1
+-- Inspection only displays completions. Keep the artwork and scripts on reusable rows.
+local function CreateInspectionAchievementRow(parent, index)
     local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(310, 42)
-    row:SetClipsChildren(false)
-    
-    -- Position
-    if index == 1 then
-        row:SetPoint("TOPLEFT", parent, "TOPLEFT", 4, 0)
-    else
-        row:SetPoint("TOPLEFT", inspectionAchievementPanel.achievements[index-1], "BOTTOMLEFT", 0, -2)
-    end
-    
-    -- Icon and frames
+    local y = -(index - 1) * (ROW_HEIGHT + 2)
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+    row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, y)
+    row:SetHeight(ROW_HEIGHT)
+
+    local background = row:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints()
+    background:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\row_texture.png")
+    background:SetVertexColor(0.1, 1, 0.1)
+    local border = row:CreateTexture(nil, "BORDER")
+    border:SetAllPoints()
+    border:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\row-border.png")
+    border:SetVertexColor(0.6, 0.9, 0.6, 0.5)
+
     row.Icon = row:CreateTexture(nil, "ARTWORK")
     row.Icon:SetSize(30, 30)
-    row.Icon:SetPoint("LEFT", row, "LEFT", 1, 0)
-    row.Icon:SetTexture(icon or 136116)
-    
-    row.IconOverlay = row:CreateTexture(nil, "OVERLAY")
-    row.IconOverlay:SetSize(20, 20)
-    row.IconOverlay:SetPoint("CENTER", row.Icon, "CENTER", 0, 0)
-    row.IconOverlay:Hide()
-    
-    row.IconFrameGold = row:CreateTexture(nil, "OVERLAY", nil, 7)
-    row.IconFrameGold:SetSize(33, 33)
-    row.IconFrameGold:SetPoint("CENTER", row.Icon, "CENTER", 0, 0)
-    row.IconFrameGold:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\frame_gold.png")
-    row.IconFrameGold:SetDrawLayer("OVERLAY", 1)
-    row.IconFrameGold:Hide()
-    
-    row.IconFrame = row:CreateTexture(nil, "OVERLAY", nil, 7)
-    row.IconFrame:SetSize(33, 33)
-    row.IconFrame:SetPoint("CENTER", row.Icon, "CENTER", 0, 0)
-    row.IconFrame:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\frame_silver.png")
-    row.IconFrame:SetDrawLayer("OVERLAY", 1)
-    row.IconFrame:Show()
-    
-    -- Title + shadow
-    row.Title = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.Title:SetText(title or ("Achievement %d"):format(index))
-    
-    row.TitleShadow = row:CreateFontString(nil, "BACKGROUND", "GameFontNormal")
-    row.TitleShadow:SetText(InspectStripColorCodes(row.Title:GetText() or ""))
-    row.TitleShadow:SetTextColor(0, 0, 0, 0.5)
-    row.TitleShadow:SetDrawLayer("BACKGROUND", 0)
-    
-    -- Subtitle / progress
-    row.Sub = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.Sub:SetWidth(265)
-    row.Sub:SetJustifyH("LEFT")
-    row.Sub:SetJustifyV("TOP")
-    row.Sub:SetWordWrap(true)
-    row.Sub:SetTextColor(0.5, 0.5, 0.5)
-    local capNum = tonumber(level)
-    local completionLevel = tonumber(achievementData and achievementData.level)
-    local subLines = {}
-    if capNum and capNum > 0 then
-        table_insert(subLines, ((LEVEL or "Level") .. " " .. capNum))
-    end
-    if completionLevel and completionLevel > 0 then
-        local completionText
-        if type(ACHIEVEMENT_COMPLETED_AT_LEVEL) == "string" then
-            completionText = string_format(ACHIEVEMENT_COMPLETED_AT_LEVEL, completionLevel)
-        else
-            completionText = string_format("Completed at level %d", completionLevel)
-        end
-        table_insert(subLines, completionText)
-    end
-    row.Sub:SetText(table_concat(subLines, "\n"))
-    row._defaultSubText = row.Sub:GetText() or ""
-    HookInspectionRowSubTextUpdates(row)
-    row.UpdateTextLayout = UpdateInspectionRowTextLayout
-    
-    -- Points frame
-    row.PointsFrame = CreateFrame("Frame", nil, row)
-    row.PointsFrame:SetSize(42, 42)
-    row.PointsFrame:SetPoint("RIGHT", row, "RIGHT", -20, 0)
-    
-    row.PointsFrame.Texture = row.PointsFrame:CreateTexture(nil, "BACKGROUND")
-    row.PointsFrame.Texture:SetAllPoints(row.PointsFrame)
-    row.PointsFrame.Texture:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\ring_disabled.png")
-    
-    row.Points = row.PointsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.Points:SetPoint("CENTER", row.PointsFrame, "CENTER", 0, 0)
-    row.Points:SetText(tostring(points or 0))
-    row.Points:SetTextColor(1, 1, 1)
-    
-    row.PointsFrame.Checkmark = row.PointsFrame:CreateTexture(nil, "OVERLAY")
-    row.PointsFrame.Checkmark:SetSize(10, 10)
-    row.PointsFrame.Checkmark:SetPoint("CENTER", row.PointsFrame, "CENTER", 0, 0)
-    row.PointsFrame.Checkmark:Hide()
-    
-    -- Timestamp
+    row.Icon:SetPoint("LEFT", 6, 0)
+    local iconFrame = row:CreateTexture(nil, "OVERLAY")
+    iconFrame:SetSize(33, 33)
+    iconFrame:SetPoint("CENTER", row.Icon)
+    iconFrame:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\frame_gold.png")
+
+    local ring = row:CreateTexture(nil, "ARTWORK")
+    ring:SetSize(42, 42)
+    ring:SetPoint("RIGHT", -2, 0)
+    ring:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\ring_gold.png")
+    local check = row:CreateTexture(nil, "OVERLAY")
+    check:SetSize(10, 10)
+    check:SetPoint("CENTER", ring)
+    check:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\ReadyCheck-Ready.png")
+
     row.TS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.TS:SetPoint("RIGHT", row.PointsFrame, "LEFT", -5, 0)
-    row.TS:SetJustifyH("RIGHT")
-    row.TS:SetJustifyV("TOP")
-    row.TS:SetText("")
-    row.TS:SetTextColor(1, 1, 1)
-    
-    -- Background + border (clipped)
-    if inspectionAchievementPanel.BorderClip then
-        row.Background = inspectionAchievementPanel.BorderClip:CreateTexture(nil, "BACKGROUND")
-        row.Background:SetDrawLayer("BACKGROUND", 0)
-        row.Background:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\row_texture.png")
-        row.Background:SetVertexColor(1, 1, 1)
-        row.Background:SetAlpha(1)
-        row.Background:Hide()
-        
-        row.Border = inspectionAchievementPanel.BorderClip:CreateTexture(nil, "BACKGROUND")
-        row.Border:SetDrawLayer("BACKGROUND", 1)
-        row.Border:SetTexture("Interface\\AddOns\\HardcoreAchievements\\Images\\row-border.png")
-        row.Border:SetSize(256, 32)
-        row.Border:SetAlpha(0.5)
-        row.Border:Hide()
-    end
-    
-    -- Highlight/tooltip handling
+    row.TS:SetPoint("RIGHT", ring, "LEFT", -2, 0)
+    row.Title = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    row.Title:SetJustifyH("LEFT")
+    row.Title:SetWordWrap(false)
+    row.Sub = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.Sub:SetPoint("TOPLEFT", row.Title, "BOTTOMLEFT", 0, -1)
+    row.Sub:SetPoint("TOPRIGHT", row.Title, "BOTTOMRIGHT", 0, -1)
+    row.Sub:SetJustifyH("LEFT")
+    row.Sub:SetWordWrap(false)
+
     row:EnableMouse(true)
-    row.highlight = row:CreateTexture(nil, "BACKGROUND")
+    row.highlight = row:CreateTexture(nil, "HIGHLIGHT")
     row.highlight:SetAllPoints(row)
     row.highlight:SetColorTexture(1, 1, 1, 0.10)
     row.highlight:Hide()
     
     row:SetScript("OnEnter", function(self)
-        self.highlight:SetColorTexture(1, 1, 1, 0.10)
         self.highlight:Show()
-        
-        if ShowAchievementTooltip then
-            ShowAchievementTooltip(row, self)
-        else
-            GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-            GameTooltip:SetText(row._title or row.Title:GetText() or "", 1, 1, 1)
-            if row._tooltip and row._tooltip ~= "" then
-                GameTooltip:AddLine(row._tooltip, nil, nil, nil, true)
-            end
-            GameTooltip:Show()
+        -- The normal achievement tooltip reads progress and solo bonuses from the viewer's DB.
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.Title:GetText(), 1, 0.82, 0, true)
+        if self.tooltip ~= "" then GameTooltip:AddLine(self.tooltip, 1, 1, 1, true) end
+        if self.maxLevel > 0 then GameTooltip:AddLine(LEVEL .. " " .. self.maxLevel) end
+        if self.Sub:GetText() then
+            GameTooltip:AddLine(self.Sub:GetText(), 0.6, 0.9, 0.6, true)
         end
+        GameTooltip:AddDoubleLine(string_format("%d pts", self.points), self.TS:GetText() or "")
+        GameTooltip:Show()
     end)
     
     row:SetScript("OnLeave", function(self)
@@ -1051,215 +476,99 @@ local function CreateInspectionAchievementRow(parent, achId, title, tooltip, ico
     end)
     
     row:SetScript("OnMouseUp", function(self, button)
-        if button == "LeftButton" and IsShiftKeyDown() and row.achId then
-            -- Use centralized function to generate bracket format (icon looked up client-side)
-            local bracket = GetAchievementBracket and GetAchievementBracket(row.achId) or string_format("[HCA:(%s)]", tostring(row.achId))
-            
-            local editBox = ChatEdit_GetActiveWindow()
-            if not editBox or not editBox:IsVisible() then
-                return
-            end
-            local currentText = editBox:GetText() or ""
-            if currentText == "" then
-                editBox:SetText(bracket)
-            else
-                editBox:SetText(currentText .. " " .. bracket)
-            end
-            editBox:SetFocus()
+        if button ~= "LeftButton" or not IsShiftKeyDown() or not GetChatEditBox then return end
+        local editBox = GetChatEditBox()
+        if editBox and editBox:IsVisible() and self.achId then
+            editBox:Insert(self.bracket or addon.GetAchievementBracket(self.achId))
         end
     end)
-    
-    -- Metadata + state
-    row.achId = achId
-    row.id = achId
-    row.tooltip = tooltip
-    row._achId = achId
-    row._title = title
-    row._tooltip = tooltip
-    row._def = definition
-    if definition and definition.zone then
-        row.zone = definition.zone
-    elseif definition and definition.mapName then
-        row.zone = definition.mapName
-    end
-    
-    row.points = tonumber(points) or 0
-    row.originalPoints = row.points
-    row.staticPoints = true
-    row.completed = false
-    row.maxLevel = (capNum and capNum > 0) and capNum or nil
-    row.sfMod = achievementData and achievementData.sfMod
-    row.wasSolo = achievementData and achievementData.wasSolo
-    row.notes = achievementData and achievementData.notes
-    
-    if achievementData then
-        if achievementData.points then
-            row.points = tonumber(achievementData.points) or row.points
-            row.Points:SetText(tostring(row.points))
-        end
-        if achievementData.completed then
-            row.completed = true
-        end
-        if achievementData.completedAt and row.TS then
-            row.TS:SetText(FormatInspectionTimestamp(achievementData.completedAt))
-        end
-        if achievementData.wasSolo then
-            local base = row._defaultSubText or ""
-            local soloText = "|cff008066Solo|r"
-            if base ~= "" then
-                row.Sub:SetText(base .. "\n" .. soloText)
-            else
-                row.Sub:SetText(soloText)
-            end
-            row._defaultSubText = row.Sub:GetText() or row._defaultSubText
-        end
-        if achievementData.notes and achievementData.notes ~= "" then
-            row._tooltip = (tooltip and tooltip ~= "" and (tooltip .. "\n\n" .. achievementData.notes)) or achievementData.notes
-            row.tooltip = row._tooltip
-        end
-    end
-    
-    UpdateInspectionRowTextLayout(row)
-    UpdateInspectionPointsDisplay(row)
-    PositionInspectionRowBorder(row)
-    
     return row
 end
 
--- Sort inspection achievement rows
-local function SortInspectionAchievementRows()
-    if not inspectionAchievementPanel or not inspectionAchievementPanel.achievements then return end
-    
-    -- Sort by level cap (same as main panel)
-    table_sort(inspectionAchievementPanel.achievements, function(a, b)
-        local la, lb = (a.maxLevel or 0), (b.maxLevel or 0)
-        if la ~= lb then return la < lb end
-        
-        local aIsLvl = type(a.achId) == "string" and a.achId:match("^Level%d+$") ~= nil
-        local bIsLvl = type(b.achId) == "string" and b.achId:match("^Level%d+$") ~= nil
-        if aIsLvl ~= bIsLvl then
-            return not aIsLvl -- non-level achievements first on ties
-        end
-        
-        local at = (a.Title and a.Title.GetText and a.Title:GetText()) or (a.achId or "")
-        local bt = (b.Title and b.Title.GetText and b.Title:GetText()) or (b.achId or "")
-        return tostring(at) < tostring(bt)
-    end)
-    
-    -- Reposition rows
-    local prev = nil
-    local totalHeight = 0
-    for _, row in ipairs(inspectionAchievementPanel.achievements) do
-        row:ClearAllPoints()
-        if row:IsShown() then
-            if prev and prev ~= row then
-                row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -2)
-            else
-                row:SetPoint("TOPLEFT", inspectionAchievementPanel.Content, "TOPLEFT", 4, 0)
+local function BindInspectionRow(row, entry)
+    row.achId, row.bracket = entry.achId, entry.bracket
+    row.tooltip, row.points, row.maxLevel = entry.tooltip, entry.points, entry.maxLevel
+    row.Icon:SetTexture(entry.icon)
+    local timestamp = tonumber(entry.record.completedAt)
+    row.TS:SetText(timestamp and timestamp > 0 and timestamp <= time() + 86400 and addon.FormatTimestamp(timestamp) or "")
+    local level = tonumber(entry.record.level)
+    local subtitle = level and level > 0 and string_format(ACHIEVEMENT_COMPLETED_AT_LEVEL or "Completed at level %d", level) or ""
+    if entry.record.wasSolo then subtitle = subtitle .. (subtitle ~= "" and " · " or "") .. "|cff40ccaaSolo|r" end
+    local offset = subtitle ~= "" and 6 or 0
+    row.Title:ClearAllPoints()
+    row.Title:SetPoint("LEFT", row.Icon, "RIGHT", 8, offset)
+    row.Title:SetPoint("RIGHT", row.TS, "LEFT", -5, offset)
+    row.Title:SetText(entry.title)
+    row.Sub:SetText(subtitle)
+    row:Show()
+end
+
+local function DisplayAchievementData(data, name)
+    local panel = inspectionAchievementPanel
+    local _, charDB = addon.GetCharDB()
+    local records = charDB and charDB.achievements or {}
+    local entries = {}
+    for id, record in pairs(data.completed) do
+        if type(id) == "string" and type(record) == "table" then
+            local def = GetAchievementDefinition(id)
+            local earned = records[id] and records[id].completed
+            local icon, title, tooltip, basePoints = addon.GetAchievementDisplayValues(def, {
+                useSourceCompletion = false, viewerCompleted = earned,
+            })
+            local hidden = def and (def.secret or def.isSecretAchievement or def.secretTitle) and not def.isGuildFirst and not earned
+            local bracket
+            if def and not hidden then
+                if def.linkUsesSenderTitle and def.linkTitle then
+                    title = def.linkTitle(name, panel.guid)
+                    bracket = string_format("[HCA: %s (%s)]", title, id)
+                end
+                if def.linkTooltip then tooltip = def.linkTooltip(name, panel.guid) end
             end
-            prev = row
-            UpdateInspectionPointsDisplay(row)
-            PositionInspectionRowBorder(row)
-            totalHeight = totalHeight + (row:GetHeight() + 2)
-        else
-            if row.Border then row.Border:Hide() end
-            if row.Background then row.Background:Hide() end
+            entries[#entries + 1] = {
+                achId = def and id, record = record, icon = icon, title = tostring(title),
+                tooltip = tooltip, points = hidden and basePoints or tonumber(record.points) or basePoints, bracket = bracket,
+                maxLevel = def and tonumber(def.level or def.maxLevel) or 0,
+                isLevel = id:match("^Level%d+$") ~= nil,
+            }
         end
     end
-    
-    inspectionAchievementPanel.Content:SetHeight(math.max(totalHeight + 16, inspectionAchievementPanel.Scroll:GetHeight() or 0))
-    inspectionAchievementPanel.Scroll:UpdateScrollChildRect()
-end
-
--- Hook into inspection events
-local function HookInspectionEvents()
-    -- Hook InspectUnit to detect when we start inspecting someone
-    hooksecurefunc("InspectUnit", function(unit)
-        if unit and UnitIsPlayer(unit) and not UnitIsUnit(unit, "player") then
-            local targetName = UnitName(unit)
-            if targetName then
-                -- Clear previous data
-                ClearInspectionAchievementRows()
-                currentInspectionTarget = targetName
-            end
-        end
+    table.sort(entries, function(a, b)
+        if a.maxLevel ~= b.maxLevel then return a.maxLevel < b.maxLevel end
+        if a.isLevel ~= b.isLevel then return not a.isLevel end
+        return a.title < b.title
     end)
-end
 
--- Hook into the inspection frame to add our achievement tab
-local function HookInspectionFrame()
-    -- Wait for inspection frame to be available
-    local frame = CreateFrame("Frame")
-    frame:RegisterEvent("ADDON_LOADED")
-    frame:SetScript("OnEvent", function(self, event, addonName)
-        if addonName == "Blizzard_InspectUI" or InspectFrame then
-            SetupInspectionTab()
-            self:UnregisterAllEvents()
-        end
-    end)
-    
-    -- Also try to hook immediately if frame already exists
-    if InspectFrame then
-        SetupInspectionTab()
+    ClearInspectionAchievementRows(#entries == 0 and "No completed achievements to display yet." or nil, {0.9, 0.9, 0.9})
+    panel.TotalPoints:SetText(string_format("%d pts", data.totalPoints))
+    panel.CountsText:SetText(string_format("(%d/%d)", data.completedCount, data.totalCount))
+    for i, entry in ipairs(entries) do
+        local row = panel.rowPool[i] or CreateInspectionAchievementRow(panel.Content, i)
+        panel.rowPool[i] = row
+        panel.achievements[i] = row
+        BindInspectionRow(row, entry)
     end
+    panel.Content:SetHeight(math.max(#entries * (ROW_HEIGHT + 2), panel.Scroll:GetHeight()))
+    panel.Scroll:UpdateScrollChildRect()
 end
 
--- Initialize the inspection system (registers comm handlers and hooks frame)
-local function InitializeInspectionSystem()
-    AceComm:RegisterComm(INSPECTION_COMM_PREFIX, OnInspectionRequest)
-    AceComm:RegisterComm(INSPECTION_RESPONSE_PREFIX, OnInspectionResponse)
-    AceComm:RegisterComm(INSPECTION_DATA_PREFIX, OnInspectionData)
-    HookInspectionFrame()
-end
-
--- -- Hook into unit popup menu to add "Inspect Achievements" option
--- local function HookUnitPopupMenu()
---     -- Try modern Menu API first (if available, likely Retail)
---     if Menu and type(Menu.ModifyMenu) == "function" and MENU_UNIT_TARGET then
---         Menu.ModifyMenu("MENU_UNIT_TARGET", function(ownerRegion, rootDescription, contextData)
---             -- Only show for friendly players (not self)
---             local unit = contextData and contextData.unit
---             if unit and UnitIsPlayer(unit) and UnitIsFriend("player", unit) and not UnitIsUnit(unit, "player") then
---                 rootDescription:CreateDivider()
---                 rootDescription:CreateButton("Inspect Achievements", function()
---                     local targetName = UnitName(unit)
---                     if targetName then
---                         -- Open inspection frame and switch to achievements tab
---                         if InspectUnit then
---                             InspectUnit(unit)
---                         end
---                         -- Wait a frame for InspectFrame to initialize, then show achievement tab
---                         if C_Timer and C_Timer.After then
---                             C_Timer.After(0.1, function()
---                                 if InspectFrame and InspectFrame:IsShown() then
---                                     CharacterInspection.ShowInspectionAchievementTab()
---                                 end
---                             end)
---                         end
---                     end
---                 end)
---             end
---         end)
---         return
---     end
--- end
-
--- Initialize when addon loads
 local initFrame = CreateFrame("Frame")
 initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function(self, event)
+initFrame:SetScript("OnEvent", function(self, event, loaded)
     if event == "PLAYER_LOGIN" then
-        InitializeInspectionSystem()
-        HookInspectionEvents()
-        --HookUnitPopupMenu()
-        self:UnregisterAllEvents()
+        AceComm:RegisterComm(INSPECTION_COMM_PREFIX, OnInspectionRequest)
+        AceComm:RegisterComm(INSPECTION_RESPONSE_PREFIX, OnInspectionReply)
+        AceComm:RegisterComm(INSPECTION_DATA_PREFIX, OnInspectionReply)
+        if not InspectFrame then
+            self:RegisterEvent("ADDON_LOADED")
+            return
+        end
+    elseif loaded ~= "Blizzard_InspectUI" then
+        return
     end
+    SetupInspectionTab()
+    self:UnregisterAllEvents()
 end)
 
-if addon then
-    addon.SetupInspectionTab = SetupInspectionTab
-    addon.SendAchievementData = SendAchievementData
-    addon.DisplayAchievementData = DisplayAchievementData
-    addon.CreateInspectionAchievementRow = CreateInspectionAchievementRow
-    addon.SortInspectionAchievementRows = SortInspectionAchievementRows
-end
+addon.SetupInspectionTab = SetupInspectionTab
+addon.SendAchievementData = SendAchievementData
+addon.DisplayAchievementData = DisplayAchievementData

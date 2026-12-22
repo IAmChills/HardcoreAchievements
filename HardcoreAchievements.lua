@@ -2071,8 +2071,8 @@ local function CheckPendingCompletions()
                 if ok and result == true then
                     MarkRowCompleted(row)
                     if not addon.ShouldFanfareAchievement or addon.ShouldFanfareAchievement(row) then
-                        local iconTex, titleText, frame = GetAchievementToastDisplay(row)
-                        CreateAchToast(iconTex, titleText, row.points or 0, frame or row)
+                    local iconTex, titleText, frame = GetAchievementToastDisplay(row)
+                    CreateAchToast(iconTex, titleText, row.points or 0, frame or row)
                     end
                 end
             end
@@ -4168,9 +4168,9 @@ EvaluateCustomCompletions = function(newLevel)
                 if ok and result == true then
                     MarkRowCompleted(row)
                     if not addon.ShouldFanfareAchievement or addon.ShouldFanfareAchievement(row) then
-                        local iconTex = (row.frame and row.frame.Icon and row.frame.Icon.GetTexture and row.frame.Icon:GetTexture()) or row.icon or 136116
-                        local titleText = (row.frame and row.frame.Title and row.frame.Title.GetText and row.frame.Title:GetText()) or row.title or "Achievement"
-                        CreateAchToast(iconTex, titleText, row.points, row.frame or row)
+                    local iconTex = (row.frame and row.frame.Icon and row.frame.Icon.GetTexture and row.frame.Icon:GetTexture()) or row.icon or 136116
+                    local titleText = (row.frame and row.frame.Title and row.frame.Title.GetText and row.frame.Title:GetText()) or row.title or "Achievement"
+                    CreateAchToast(iconTex, titleText, row.points, row.frame or row)
                     end
                     anyCompleted = true
                 end

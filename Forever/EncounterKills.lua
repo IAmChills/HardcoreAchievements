@@ -224,9 +224,9 @@ local ENCOUNTER_ID_TO_NPC = {
     [429] = 12201, -- Princess Theradras
 
     -- Temple of Atal'Hakkar (Atal'alarion / Ogom: no classic wiki encounter — name fallback)
-    [3587] = {5720, 5721} -- Weaver + Dreamscythe
+    [3587] = {5720, 5721}, -- Weaver + Dreamscythe
     [3589] = {5710, 5711}, -- Jammal'an the Prophet + Ogom the Wretched
-    [3586] = {5719, 5722} -- Morphaz + Hazzas
+    [3586] = {5719, 5722}, -- Morphaz + Hazzas
     [3583] = 8443, -- Avatar of Hakkar
     [3584] = 5709, -- Shade of Eranikus
     [3582] = 8580, -- Atal'alarion
