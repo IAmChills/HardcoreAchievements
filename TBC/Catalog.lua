@@ -614,6 +614,7 @@ local Achievements = {
     tooltip = "Complete " .. ClassColor .. "The God Hakkar|r before level 49",
     icon = 132209,
     points = 10,
+    allowSoloDouble = false,
     requiredQuestId = 3528, -- Quest available at level 40
     targetNpcId = nil,
     zone = "Tanaris"
